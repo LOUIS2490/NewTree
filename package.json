@@ -1,0 +1,14 @@
+{
+  "name": "newtree-operations",
+  "version": "0.3.4",
+  "private": true,
+  "type": "module",
+  "description": "NewTree 收货登记、订单管理与送货任务工作台",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "build": "node build.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

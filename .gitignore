@@ -1,0 +1,11 @@
+node_modules/
+dist/
+NewTree.html
+Browser-check.html
+.env
+.env.*
+!.env.example
+*.log
+*.zip
+.DS_Store
+Thumbs.db

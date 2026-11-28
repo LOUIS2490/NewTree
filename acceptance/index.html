@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>NEWTREE · 浏览器保存验收</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f3f6f4;color:#193b32;font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif}main{max-width:840px;margin:40px auto;padding:28px;background:white;border:1px solid #d9e5df;border-radius:18px}h1{font-size:26px;margin:0 0 12px}h2{font-size:20px;margin:26px 0 10px}p{margin:10px 0}button,a{font:inherit}button{border:1px solid #b5cec0;border-radius:9px;padding:10px 16px;background:white;color:#193b32;cursor:pointer}button:first-child{background:#17694e;color:white}button:disabled{opacity:.45;cursor:default}.actions{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}#status{border-radius:10px;background:#edf5ef;padding:12px;overflow-wrap:anywhere}#status[data-failed="true"]{background:#fff0eb;color:#8c2a15}#results{padding-left:22px}#results li{margin:8px 0;overflow-wrap:anywhere}a{color:#116b51}small{color:#536d61}code{overflow-wrap:anywhere}@media(max-width:600px){main{margin:14px;padding:20px}h1{font-size:23px}.actions button{flex:1 1 100%}}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>NEWTREE 浏览器保存验收</h1>
+    <p>这里检查本机保存能力，不是业务面板。只使用独立的测试资料库，不会读取或修改正式收货、附件和送货资料；全程不用联网。</p>
+    <div class="actions"><button id="begin" type="button">1. 开始保存检查</button><button id="reload" type="button" disabled>2. 刷新页面验证</button><button id="cleanup" type="button" disabled>清理测试资料</button></div>
+    <p id="status" role="status" aria-live="polite">请在日常使用 NewTree 的浏览器普通窗口中开始检查。</p>
+    <ol id="results" aria-label="检查结果"></ol>
+    <p><small>全部通过仅代表本页的存储链路通过。真实界面、附件预览、下载及手机布局仍需在正式网页中验收。若正式网页与此页使用不同打开地址，两者的浏览器存储条件也可能不同。</small></p>
+    <h2>三个面板还需实际走一遍</h2>
+    <ol>
+      <li>打开 <a id="openApp" href="./NewTree.html">NewTree 正式网页</a>，登记一笔自己可辨识的测试收货，附一张图片和一份文档。</li>
+      <li>在订单管理中按供应商和门店筛选，核对数量、金额；预览图片、下载文档，对比原文件。</li>
+      <li>修改箱数和备注，移除或补充附件。刷新并关闭重开，确认修改和文件仍在。</li>
+      <li>添加车牌，建立一张送往两个门店的送货单，分别加入条码和箱数；保存、刷新，核对这一趟的资料。</li>
+      <li>将浏览器窗口缩窄，核对卡片、表格、弹窗和按钮有没有遮挡。检查完后删除刚才创建的业务测试记录。</li>
+    </ol>
+    <p><small>若双击文件时浏览器不允许本机存储，请运行源码中的 start.bat，使用同一个本机地址验收。详细步骤见验收说明。</small></p>
+    <noscript>需要启用 JavaScript 才能运行检查。</noscript>
+  </main>
+  <script type="module" src="./browser-runner.mjs"></script>
+</body>
+</html>
