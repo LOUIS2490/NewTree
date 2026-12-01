@@ -10,6 +10,14 @@
 
 本版没有员工登录、采购订单前置、分货／点货任务、任务发布、接受任务、状态推进或计时。送货单独立记录，不强制关联某笔收货或商品库存。页面不提供路线排序功能，门店代表本车本趟目的地。
 
+## 已完成的真实浏览器验收
+
+2026-11-30 在独立 Chromium 中完成了电脑 HTTP、手机宽度 HTTP、直接打开 HTML 且断网三种场景，合计 24 组实际操作检查，另有 27 项 Node 检查通过。原图和文档已实际下载并比较字节，关闭浏览器进程后也重新读取了已保存资料。未增加业务功能，网页仍为 v0.3.4。
+
+具体环境、检查范围和实机边界见 [BROWSER-VALIDATION.md](BROWSER-VALIDATION.md)。Windows 浏览器和手机相机仍需用日常设备确认。
+
+每次提交后，GitHub Actions 会运行浏览器检查，并在成功的工作流页面提供 `NewTree-offline` 下载包。下载、解压后双击 `NewTree.html`；不要把 GitHub 的源码预览页当成业务系统打开。
+
 ## v0.3.4 浏览器验收准备
 
 - 新增独立的 `Browser-check.html`，双击后可在真实浏览器运行保存、原文件字节核对、修改、过期版本拦截、写入失败回滚和送货记录检查。
@@ -102,7 +110,9 @@ node build.mjs
 
 主要文件：`model.mjs` 处理原版字段及校验，`storage.mjs` 处理本机记录与附件事务，`workspace.mjs` 实现三个面板，`styles.css` 沿用原版共用样式，`offline.css` 调整简化页面的排版。
 
-当前自动验证覆盖字段、真实 Blob 读写的事务适配器、保存失败回滚、附件数量、记录修改、原件下载动作及送货单保存流程。测试使用事务替身与最小 DOM 环境，尚未进行实际浏览器布局、刷新持久化和下载文件的人工验收，详见 `VALIDATION.md`。
+Node 自动验证覆盖字段、事务适配器、保存失败回滚、附件数量、记录修改及送货单流程；新增的 `browser-tests/run.mjs` 又在真实 Chromium 中检查完整表单、IndexedDB、原图、下载、刷新和浏览器进程重启。尺寸检查及自动截图不能代替所有设备的人工视觉验收，详见 `VALIDATION.md` 与 `BROWSER-VALIDATION.md`。
+
+浏览器测试工具只在 `browser-tests/` 独立安装，不是业务网页依赖。需要手动运行时，先 `node build.mjs`，进入该目录执行 `npm install`、`npx playwright install --with-deps chromium`，返回项目根目录后执行 `node browser-tests/run.mjs`。只会新建临时测试资料，不使用日常浏览器配置。
 
 源码交付仓库：[LOUIS2490/NewTree](https://github.com/LOUIS2490/NewTree)。仓库保存代码，不是可直接操作系统的网页地址；本版没有发布线上网站，仍按用户确认范围在本机使用。
 

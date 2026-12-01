@@ -42,4 +42,5 @@ jobs:
             NewTree.html
             Browser-check.html
             ACCEPTANCE.md
+            BROWSER-VALIDATION.md
           retention-days: 30
