@@ -1,4 +1,5 @@
 node_modules/
+browser-results/
 dist/
 NewTree.html
 Browser-check.html
