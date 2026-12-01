@@ -164,7 +164,7 @@ async function scenario(mode) {
       await page.locator('#deliveryBarcode').fill('CHECK-A'); await page.locator('#deliveryBarcodeStore').selectOption('3'); await page.locator('#deliveryQuantity').fill('8');
       await page.locator('#deliveryBarcode').press('Enter'); await textIncludes(page, '#deliveryDraftItems', 'CHECK-A');
       await page.locator('#deliveryBarcode').fill('check-a'); await page.locator('#deliveryBarcodeStore').selectOption('5');
-      await page.locator('[data-action="add-barcode"]').click(); await textIncludes(page, '#deliveryError', '同一个批次条码只能填写一次');
+      await page.locator('[data-action="add-barcode"]').click(); await textIncludes(page, '#toast', '同一个批次条码只能填写一次');
       assert.equal(await page.locator('#deliveryDraftItems .delivery-item').count(), 1);
       await page.locator('#deliveryBarcode').fill('CHECK-B'); await page.locator('#deliveryBarcodeStore').selectOption('5'); await page.locator('#deliveryQuantity').fill('6');
       await page.locator('#deliveryForm button[type="submit"]').click(); await textIncludes(page, '#deliveryError', '请先将当前输入的条码');
@@ -254,6 +254,7 @@ async function scenario(mode) {
   } catch (error) {
     item.status = 'failed'; item.failure = error.stack;
     console.error(`[${mode.name}] ${error.stack}`);
+    if (page && !page.isClosed()) console.error(JSON.stringify({ scenario: mode.name, browserErrors: item.errors, ui: await page.evaluate(() => ({ page: document.querySelector('[aria-current="page"]')?.textContent, busy: document.getElementById('app')?.getAttribute('aria-busy'), toast: document.getElementById('toast')?.textContent, receiptError: document.getElementById('receiptError')?.textContent, deliveryError: document.getElementById('deliveryError')?.textContent, orders: document.getElementById('orderCount')?.textContent, records: document.querySelectorAll('.record').length, supplierDraft: document.getElementById('supplier')?.value })).catch(() => null) }));
     if (page && !page.isClosed()) { await screenshot('failure').catch(() => {}); await writeFile(path.join(resultsDir, `${mode.name}-failure.html`), await page.content()).catch(() => {}); }
   } finally { await context?.close(); await writeFile(path.join(resultsDir, 'report.json'), JSON.stringify(report, null, 2)); }
 }
