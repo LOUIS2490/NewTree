@@ -18,6 +18,8 @@
 - 数据库名称及版本不变，旧资料继续使用。未新增业务字段、登录、任务状态或联网功能。
 - 浏览器检查扩展到 Windows 与 Linux，覆盖多个页面冲突、重复提交、重复车牌／单号和附件真实删除；本轮结果见 `BROWSER-VALIDATION.md`。
 
+Windows 与 Linux 各三种场景共 **66 组真实浏览器流程通过**，27 项 Node 检查及构建通过。[下载 v0.3.5 离线网页包](https://github.com/LOUIS2490/NewTree/raw/refs/heads/main/downloads/NewTree-v0.3.5.zip)，解压后双击 `NewTree.html`。固定下载包保存在本仓库，不依赖工作流临时产物。
+
 更新已有离线网页时，把新版 `NewTree.html` 放回原来的文件位置，继续使用原浏览器。只替换网页文件，不要清除浏览器资料。
 
 ## v0.3.4 已完成的真实浏览器验收
