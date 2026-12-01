@@ -30,10 +30,14 @@ test('three-panel controller saves actual attachments, edits records, adds finan
     await handlers.get('change')({target:{type:'file',dataset:{receiptUpload:'photo'},files:[photo],closest:()=>node('receiptForm'),matches:()=>false}});
     const confirmsBefore=confirmCount;await click('navigate',{page:'receiving'});assert.equal(confirmCount,confirmsBefore,'active navigation must preserve the draft without prompting');
     db.failFileWrite=true;await submit('receiptForm',receipt);assert.match(node('receiptError').textContent,/空间不足/);assert.equal(db.tables.receipts.size,0);assert.equal(db.tables.files.size,0);
-    db.failFileWrite=false;await submit('receiptForm',receipt);assert.equal(db.tables.receipts.size,1);assert.equal(db.tables.files.size,2);
+    db.failFileWrite=false;
+    const saveHold=holdRead('receipts',null),savingReceipt=submit('receiptForm',receipt);await turn();
+    node('notes').value=receipt.notes;node('notes').closest=s=>s==='#receiptForm'?node('receiptForm'):null;
+    await handlers.get('change')({target:node('notes')});saveHold.release();await savingReceipt;saveHold.restore();
+    assert.equal(db.tables.receipts.size,1);assert.equal(db.tables.files.size,2);
     let record=[...db.tables.receipts.values()][0];let storedFiles=[...db.tables.files.values()];
     assert.equal(await storedFiles.find(f=>f.kind==='photo').blob.text(),'real local photo data');
-    await click('navigate',{page:'orders'});assert.match(node('app').innerHTML,/订单表/);assert.doesNotMatch(node('app').innerHTML,/分货任务|点货开始|发布任务|客户电话|SKU/);
+    const afterSaveConfirms=confirmCount;await click('navigate',{page:'orders'});assert.equal(confirmCount,afterSaveConfirms,'a late native change during save must not create a phantom draft');assert.match(node('app').innerHTML,/订单表/);assert.doesNotMatch(node('app').innerHTML,/分货任务|点货开始|发布任务|客户电话|SKU/);
     assert.match(node('app').innerHTML,/class="mobile-orders"/);assert.match(node('app').innerHTML,/class="order-card-facts"/);
     assert.doesNotMatch(node('app').innerHTML,/<img src=x onerror=/);assert.match(node('app').innerHTML,/&lt;img src=x onerror=alert\(1\)&gt;/);
     node('filterSupplier').value='不匹配的供应商';handlers.get('input')({target:node('filterSupplier')});

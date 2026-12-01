@@ -132,6 +132,7 @@ async function stageFiles(list,kind) {
   el(kind==='photo'?'photoPreview':'documentPreview').innerHTML=draftFiles(kind);hydrateImages();
 }
 document.addEventListener('input',event=>{
+  if(isBusy)return;
   const node=event.target;
   if(node.id==='vehiclePlateInput')plateDirty=true;
   if(node.closest('#receiptForm')&&!node.type?.includes('file')){receiptDraft[node.id]=node.value;receiptDirty=true;}
@@ -140,6 +141,7 @@ document.addEventListener('input',event=>{
 });
 document.addEventListener('change',async event=>{
   const node=event.target;
+  if(isBusy&&node.type!=='file')return;
   try {
     if(node.closest('#receiptForm')&&node.type!=='file'){receiptDraft[node.id]=node.value;receiptDirty=true;}
     if(node.dataset.receiptUpload){await stageFiles(node.files,node.dataset.receiptUpload);node.value='';}
