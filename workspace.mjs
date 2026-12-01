@@ -161,8 +161,14 @@ document.addEventListener('click',async event=>{
   const button=event.target.closest('[data-action]');if(!button||isBusy)return;
   const {action,id}=button.dataset;
   try {
-    if(action==='navigate'){if(button.dataset.page===page)return;if(!discardCurrent()||!closeDialog())return;resetReceipt();deliveryDraft={};deliveryItems=[];deliveryDirty=false;manualNumber=false;page=button.dataset.page;render();window.scrollTo?.({top:0,left:0,behavior:'auto'});}
-    if(action==='reset-receipt'){if(receiptDirty&&!window.confirm('确定放弃尚未保存的收货资料吗？'))return;resetReceipt();render();}
+    if(action==='navigate'){
+      if(button.dataset.page===page)return;if(!discardCurrent()||!closeDialog())return;setBusy(true);
+      try{await refresh();resetReceipt();deliveryDraft={};deliveryItems=[];deliveryDirty=false;manualNumber=false;page=button.dataset.page;render();window.scrollTo?.({top:0,left:0,behavior:'auto'});}finally{setBusy(false);}
+    }
+    if(action==='reset-receipt'){
+      if(receiptDirty&&!window.confirm('确定放弃尚未保存的收货资料吗？'))return;setBusy(true);
+      try{await refresh();resetReceipt();render();}finally{setBusy(false);}
+    }
     if(action==='clear-filters'){filters={supplier:'',store:''};render();}
     if(action==='remove-file'){const f=receiptFiles.find(f=>f.meta.id===id);if(f){receiptFiles=receiptFiles.filter(f=>f.meta.id!==id);receiptDirty=true;el(f.meta.kind==='photo'?'photoPreview':'documentPreview').innerHTML=draftFiles(f.meta.kind);hydrateImages();}}
     if(action==='detail')detail(id);

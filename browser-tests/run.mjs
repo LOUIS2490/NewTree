@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile, copyFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -41,6 +41,23 @@ async function confirmClick(page, button, accept = true) {
   const pending = page.waitForEvent('dialog'); const clicked = button.click();
   const dialog = await pending; await (accept ? dialog.accept() : dialog.dismiss()); await clicked;
 }
+async function storedRecords(page) {
+  return page.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open('newtree-original-offline-v1', 1);
+    request.onupgradeneeded = () => { request.transaction.abort(); reject(new Error('Expected existing business test database')); };
+    request.onerror = () => reject(new Error('Cannot read business test database'));
+    request.onsuccess = () => {
+      const db = request.result, names = ['receipts', 'files', 'deliveries', 'plates'], data = {};
+      const tx = db.transaction(names, 'readonly');
+      for (const name of names) {
+        const read = tx.objectStore(name).getAll();
+        read.onsuccess = () => { data[name] = name === 'files' ? read.result.map(file => ({ id: file.id, owner_id: file.owner_id, size: file.blob.size })) : read.result; };
+      }
+      tx.oncomplete = () => { db.close(); resolve(data); };
+      tx.onabort = () => { db.close(); reject(new Error('Business test read transaction aborted')); };
+    };
+  }));
+}
 async function assertLayout(page, label) {
   const metrics = await page.evaluate(() => ({ viewport: innerWidth, width: document.documentElement.scrollWidth }));
   assert.ok(metrics.width <= metrics.viewport + 1, `${label}: page overflows ${metrics.width}px > ${metrics.viewport}px`);
@@ -62,9 +79,11 @@ async function scenario(mode) {
   const item = { name: mode.name, opening: mode.file ? 'file' : 'http', viewport: mode.viewport, stages: [], errors: [], externalRequests: [] };
   report.scenarios.push(item);
   const profile = await mkdtemp(path.join(tmpdir(), 'newtree-browser-check-'));
+  const filesRoot = mode.file ? await mkdtemp(path.join(tmpdir(), 'newtree 离线 网页-')) : root;
+  if (mode.file) for (const name of ['NewTree.html', 'Browser-check.html']) await copyFile(path.join(root, name), path.join(filesRoot, name));
   const launch = () => chromium.launchPersistentContext(profile, { headless: true, viewport: mode.viewport, acceptDownloads: true, locale: 'zh-CN', timezoneId: 'America/Santiago', deviceScaleFactor: 1 });
   let context, page;
-  const appUrl = mode.file ? pathToFileURL(path.join(root, 'NewTree.html')).href : 'http://127.0.0.1:4173/';
+  const appUrl = mode.file ? pathToFileURL(path.join(filesRoot, 'NewTree.html')).href : 'http://127.0.0.1:4173/';
   const surface = mode.viewport.width <= 700 ? '#orderCards' : '.desktop-orders';
   const attach = async () => {
     context = await launch();
@@ -93,7 +112,9 @@ async function scenario(mode) {
       await page.locator('#photosInput').setInputFiles({ name: '验收照片.png', mimeType: 'image/png', buffer: png });
       await page.locator('#documentsInput').setInputFiles({ name: '验收资料.csv', mimeType: 'text/csv', buffer: csv });
       await imageReady(page, '#photoPreview img');
-      await page.locator('#receiptForm button[type="submit"]').click(); await page.locator('.record').waitFor(); await idle(page);
+      await page.locator('#receiptForm').evaluate(form => { form.requestSubmit(); form.requestSubmit(); });
+      await page.locator('.record').waitFor(); await idle(page);
+      const saved = await storedRecords(page); assert.equal(saved.receipts.length, 1, 'Repeated submit must not create a second receipt'); assert.equal(saved.files.length, 2);
       await assertLayout(page, 'receiving'); await screenshot('receiving');
     });
     await stage('orders filtering, original image and byte-exact document download', async () => {
@@ -142,6 +163,9 @@ async function scenario(mode) {
       await page.locator('#deliveryOrderId').fill(`BROWSER-${mode.name}`);
       await page.locator('#deliveryBarcode').fill('CHECK-A'); await page.locator('#deliveryBarcodeStore').selectOption('3'); await page.locator('#deliveryQuantity').fill('8');
       await page.locator('#deliveryBarcode').press('Enter'); await textIncludes(page, '#deliveryDraftItems', 'CHECK-A');
+      await page.locator('#deliveryBarcode').fill('check-a'); await page.locator('#deliveryBarcodeStore').selectOption('5');
+      await page.locator('[data-action="add-barcode"]').click(); await textIncludes(page, '#deliveryError', '同一个批次条码只能填写一次');
+      assert.equal(await page.locator('#deliveryDraftItems .delivery-item').count(), 1);
       await page.locator('#deliveryBarcode').fill('CHECK-B'); await page.locator('#deliveryBarcodeStore').selectOption('5'); await page.locator('#deliveryQuantity').fill('6');
       await page.locator('#deliveryForm button[type="submit"]').click(); await textIncludes(page, '#deliveryError', '请先将当前输入的条码');
       await page.locator('[data-action="add-barcode"]').click(); await page.locator('#deliveryNotes').fill('这一趟送往两家门店');
@@ -161,21 +185,69 @@ async function scenario(mode) {
       await page.locator('[data-action="close-image"]').click(); await page.locator('#modal [data-action="close-dialog"]').click();
       await navigate(page, 'delivery'); await textIncludes(page, '.offline-delivery-card', '14 箱'); await textIncludes(page, '.offline-delivery-card', 'CHECK-B');
     });
+    await stage('other tabs refresh clean editors but cannot overwrite dirty drafts', async () => {
+      await navigate(page, 'orders'); await page.locator(`${surface} [data-action="detail"]`).click(); await page.locator('#modal [data-action="edit-receipt"]').click();
+      const other = await context.newPage(); other.setDefaultTimeout(15000); other.on('pageerror', error => item.errors.push(error.message));
+      try {
+        await other.goto(appUrl); await other.locator('#receiptForm').waitFor(); await navigate(other, 'orders');
+        await other.locator(`${surface} [data-action="detail"]`).click(); await other.locator('#modal [data-action="edit-receipt"]').click();
+        await other.locator('#boxes').fill('16'); await other.locator('#notes').fill('另一个页面第一次更新'); await other.locator('#receiptForm button[type="submit"]').click();
+        await textIncludes(other, '.record', '16 箱'); await idle(other);
+        await page.waitForFunction(() => document.getElementById('boxes')?.value === '16');
+        await page.locator('#notes').fill('当前页面尚未保存的草稿');
+        await other.locator('[data-action="detail"]').click(); await other.locator('#modal [data-action="edit-receipt"]').click();
+        await other.locator('#boxes').fill('18'); await other.locator('#notes').fill('另一个页面第二次更新'); await other.locator('#receiptForm button[type="submit"]').click();
+        await textIncludes(other, '.record', '18 箱'); await idle(other); await textIncludes(page, '#toast', '另一页面更新了资料');
+        assert.equal(await page.locator('#notes').inputValue(), '当前页面尚未保存的草稿');
+        await page.locator('#receiptForm button[type="submit"]').click(); await textIncludes(page, '#receiptError', '其他页面修改或删除'); await idle(page);
+        assert.equal(await page.locator('#notes').inputValue(), '当前页面尚未保存的草稿');
+        const saved = await storedRecords(page); assert.equal(saved.receipts[0].boxes, 18); assert.equal(saved.receipts[0].notes, '另一个页面第二次更新'); assert.equal(saved.files.length, 4);
+        await confirmClick(page, page.locator('[data-action="reset-receipt"]'));
+        await textIncludes(page, '.record', '18 箱');
+      } finally { await other.close(); }
+    });
+    await stage('stale delete cannot remove a record changed in another tab', async () => {
+      await page.locator('#supplier').fill('另一笔尚未保存的新收货'); await page.locator('[data-action="detail"]').click();
+      const other = await context.newPage(); other.setDefaultTimeout(15000); other.on('pageerror', error => item.errors.push(error.message));
+      try {
+        await other.goto(appUrl); await other.locator('#receiptForm').waitFor(); await navigate(other, 'orders');
+        await other.locator(`${surface} [data-action="detail"]`).click(); await other.locator('#modal [data-action="edit-receipt"]').click();
+        await other.locator('#boxes').fill('19'); await other.locator('#receiptForm button[type="submit"]').click(); await textIncludes(other, '.record', '19 箱'); await idle(other);
+        await confirmClick(page, page.locator('#modal [data-action="delete-receipt"]')); await textIncludes(page, '#toast', '记录已变化'); await idle(page);
+        const saved = await storedRecords(page); assert.equal(saved.receipts.length, 1); assert.equal(saved.receipts[0].boxes, 19); assert.equal(saved.files.length, 4);
+        assert.equal(await page.locator('#supplier').inputValue(), '另一笔尚未保存的新收货');
+        await page.locator('#modal [data-action="close-dialog"]').click(); await confirmClick(page, page.locator('[data-action="reset-receipt"]'));
+      } finally { await other.close(); }
+    });
+    await stage('duplicate plate and delivery numbers fail without changing saved data', async () => {
+      await navigate(page, 'delivery'); await page.locator('[data-action="plates"]').click(); await page.locator('#vehiclePlateInput').fill('test12');
+      await page.locator('#plateForm button[type="submit"]').click(); await textIncludes(page, '#plateError', '编号已存在'); await idle(page);
+      await confirmClick(page, page.locator('#modal [data-action="close-dialog"]'));
+      await page.locator('#deliveryDriver').fill('重复单号检查'); await page.locator('#deliveryPlate').selectOption({ label: 'TEST12' }); await page.locator('[data-delivery-store][value="3"]').check();
+      await page.locator('#deliveryOrderId').fill(`browser-${mode.name}`); await page.locator('#deliveryBarcode').fill('CHECK-C'); await page.locator('#deliveryBarcodeStore').selectOption('3');
+      await page.locator('#deliveryQuantity').fill('2'); await page.locator('[data-action="add-barcode"]').click(); await page.locator('#deliveryForm button[type="submit"]').click();
+      await textIncludes(page, '#deliveryError', '编号已存在'); await idle(page);
+      const saved = await storedRecords(page); assert.equal(saved.plates.length, 1); assert.equal(saved.deliveries.length, 1); assert.equal(saved.deliveries[0].items.length, 2); assert.equal(saved.deliveries[0].items[0].barcode, 'CHECK-A');
+      await confirmClick(page, page.locator('[data-action="navigate"][data-page="orders"]'));
+    });
     await stage('real IndexedDB acceptance page refresh and isolated cleanup', async () => {
       const check = await context.newPage(); check.setDefaultTimeout(20000); check.on('pageerror', error => item.errors.push(error.message));
-      await check.goto(mode.file ? pathToFileURL(path.join(root, 'Browser-check.html')).href : 'http://127.0.0.1:4173/Browser-check.html');
+      await check.goto(mode.file ? pathToFileURL(path.join(filesRoot, 'Browser-check.html')).href : 'http://127.0.0.1:4173/Browser-check.html');
       await check.locator('#begin').click(); await textIncludes(check, '#status', '保存和重新连接检查通过');
       await check.locator('#reload').click(); await textIncludes(check, '#status', '重新载入后核对通过');
       await check.locator('#cleanup').click(); await textIncludes(check, '#status', '测试资料已清理'); await check.close();
       await page.reload(); await page.locator('.record').waitFor(); await navigate(page, 'orders'); await textIncludes(page, '#orderCount', '1 笔');
+      const saved = await storedRecords(page); assert.equal(saved.receipts.length, 1); assert.equal(saved.files.length, 4); assert.equal(saved.deliveries.length, 1);
     });
     await stage('delete receipt and owned files without deleting delivery', async () => {
       await page.locator(`${surface} [data-action="detail"]`).click();
       await confirmClick(page, page.locator('#modal [data-action="delete-receipt"]')); await textIncludes(page, '#orderCount', '0 笔');
+      const afterReceipt = await storedRecords(page); assert.equal(afterReceipt.receipts.length, 0); assert.equal(afterReceipt.files.length, 0, 'Deleting a receipt must remove all owned Blobs'); assert.equal(afterReceipt.deliveries.length, 1);
       await navigate(page, 'delivery'); await textIncludes(page, '.offline-delivery-card', 'CHECK-A');
       await confirmClick(page, page.locator('[data-action="delete-delivery"]')); await page.locator('.offline-delivery-card').waitFor({ state: 'detached' });
       await page.reload(); await page.locator('#receiptForm').waitFor(); assert.equal(await page.locator('.record').count(), 0);
       await navigate(page, 'delivery'); assert.equal(await page.locator('.offline-delivery-card').count(), 0);
+      const afterDelete = await storedRecords(page); assert.equal(afterDelete.receipts.length, 0); assert.equal(afterDelete.files.length, 0); assert.equal(afterDelete.deliveries.length, 0);
       assert.deepEqual(item.errors, [], 'Unexpected browser JavaScript errors'); assert.deepEqual(item.externalRequests, [], 'Application attempted external network requests');
     });
     item.status = 'passed';

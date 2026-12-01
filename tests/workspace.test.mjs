@@ -73,7 +73,7 @@ test('three-panel controller saves actual attachments, edits records, adds finan
     node('notes').value='未保存的备注';node('notes').closest=s=>s==='#receiptForm'?node('receiptForm'):null;handlers.get('input')({target:node('notes')});
     db.tables.receipts.set(record.id,{...record,boxes:19,revision:record.revision+1});await localChannel.onmessage({data:{changed:true}});
     assert.equal(node('notes').value,'未保存的备注');await submit('receiptForm',{...receipt,boxes:'20',notes:'未保存的备注'});assert.match(node('receiptError').textContent,/其他页面/);
-    await click('reset-receipt');await localChannel.onmessage({data:{changed:true}});record=db.tables.receipts.get(record.id);assert.equal(record.boxes,19);
+    await click('reset-receipt');assert.match(node('app').innerHTML,/19 箱/,'discarding a stale edit must refresh the visible list without waiting for another tab message');record=db.tables.receipts.get(record.id);assert.equal(record.boxes,19);
     await click('detail',{id:record.id});await click('edit-receipt',{id:record.id});
     db.tables.receipts.set(record.id,{...record,boxes:21,revision:record.revision+1});
     const refreshHold=holdRead('receipts',null),refreshing=localChannel.onmessage({data:{changed:true}});
