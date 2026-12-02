@@ -33,7 +33,7 @@ jobs:
         run: node browser-tests/run.mjs
       - name: Inspect three-panel layouts
         if: runner.os == 'Linux'
-        run: node browser-tests/visual-review.mjs --emit-images
+        run: node browser-tests/visual-review.mjs --emit-images --verify-layout
       - name: Retain browser report
         if: always()
         uses: actions/upload-artifact@v4
