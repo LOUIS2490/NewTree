@@ -37,16 +37,16 @@ async function capture(page, name, { fullPage = true } = {}) {
   await writeFile(path.join(destination, `${name}.jpg`), bytes);
   const metrics = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth, statsDisplay: getComputedStyle(document.querySelector('.stats') || document.body).display, labelSize: document.querySelector('.field label') && getComputedStyle(document.querySelector('.field label')).fontSize, clippedDocuments: [...document.querySelectorAll('.document-name')].filter(node => node.scrollWidth > node.clientWidth + 1).length, clippedStats: [...document.querySelectorAll('.stats .stat')].filter(node => { const rect = node.getBoundingClientRect(); return rect.left < -1 || rect.right > innerWidth + 1; }).length, dialogs: [...document.querySelectorAll('dialog[open]')].map(dialog => { const rect = dialog.getBoundingClientRect(), close = dialog.querySelector('.close').getBoundingClientRect(); return { width: rect.width, height: rect.height, left: rect.left, top: rect.top, scrollHeight: dialog.scrollHeight, scrollWidth: dialog.scrollWidth, clientWidth: dialog.clientWidth, closeVisible: close.top >= -1 && close.left >= -1 && close.right <= innerWidth + 1 && close.bottom <= innerHeight + 1 }; }) }));
   manifest.push({ name, ...metrics }); console.log(`NEWTREE_LAYOUT ${JSON.stringify({ name, ...metrics })}`);
+  if (process.argv.includes('--emit-images')) {
+    const encoded = bytes.toString('base64'), size = 12000, total = Math.ceil(encoded.length / size);
+    for (let index = 0; index < total; index++) console.log(`NEWTREE_VISUAL ${JSON.stringify({ name, index, total, data: encoded.slice(index * size, (index + 1) * size) })}`);
+  }
   if (process.argv.includes('--verify-layout') && name !== 'reference-shared-style') {
     assert.ok(metrics.document <= metrics.viewport + 1, `${name}: horizontal page overflow`);
     if (metrics.labelSize) assert.ok(parseFloat(metrics.labelSize) >= 14, `${name}: unreadable form labels`);
     assert.equal(metrics.clippedDocuments, 0, `${name}: clipped document names`);
     assert.equal(metrics.clippedStats, 0, `${name}: offscreen statistic cards`);
     for (const dialog of metrics.dialogs) { assert.ok(dialog.scrollWidth <= dialog.clientWidth + 1, `${name}: clipped attachment gallery`); assert.ok(dialog.closeVisible, `${name}: close button out of view`); }
-  }
-  if (process.argv.includes('--emit-images')) {
-    const encoded = bytes.toString('base64'), size = 12000, total = Math.ceil(encoded.length / size);
-    for (let index = 0; index < total; index++) console.log(`NEWTREE_VISUAL ${JSON.stringify({ name, index, total, data: encoded.slice(index * size, (index + 1) * size) })}`);
   }
 }
 try {
