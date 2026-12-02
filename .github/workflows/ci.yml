@@ -33,6 +33,8 @@ jobs:
         run: node browser-tests/run.mjs
       - name: Test phone-only QR scanning
         run: node browser-tests/qr.mjs
+      - name: Test backup and recovery
+        run: node browser-tests/backup.mjs
       - name: Inspect three-panel layouts
         if: runner.os == 'Linux'
         run: node browser-tests/visual-review.mjs --verify-layout
@@ -56,5 +58,6 @@ jobs:
             BROWSER-VALIDATION.md
             LAYOUT-REVIEW.md
             QR-GUIDE.md
+            BACKUP-GUIDE.md
             vendor/LICENSE-jsQR.txt
           retention-days: 30

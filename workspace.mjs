@@ -1,6 +1,7 @@
 import { STORES, FILE_KINDS, storeLabel, money, prepareFileBatch, barcodeItem, suggestedDeliveryNumber, receiptTotals } from './model.mjs';
 import { openLocalDatabase } from './storage.mjs';
 import { isPhoneDevice, MobileQrScanner } from './qr-scanner.mjs';
+import { createBackup, readBackup, prepareRestore, backupDownloadName } from './backup.mjs';
 
 const el = id => document.getElementById(id);
 const html = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
@@ -14,6 +15,7 @@ let deliveryDraft = {}, deliveryItems = [], deliveryDirty = false, manualNumber 
 let filters = { supplier:'', store:'' }, modalRevision = null, channel, imageObserver, plateDirty=false, imagePreviewURL=null, activeImageId=null, previewSequence=0;
 const imageURLs = new Map();
 let qrReader;
+let backupPlan = null;
 function scanDeliveryQr() {
   if (!isPhoneDevice() || page !== 'delivery') return;
   qrReader ??= new MobileQrScanner(el('qrDialog'), value => {
@@ -31,13 +33,52 @@ function field(label,id,{ type='text', value='', required=false, min, max, step,
 }
 function storeOptions(value='',empty='请选择门店',subset=STORES.map(s=>s.store_number)) { return `<option value="">${empty}</option>`+subset.map(n=>`<option value="${n}" ${String(n)===String(value)?'selected':''}>${storeLabel(n)}</option>`).join(''); }
 function toast(message) { clearTimeout(toastTimer); el('toast').textContent=message; el('toast').classList.add('show'); toastTimer=setTimeout(()=>el('toast').classList.remove('show'),4500); }
-function setBusy(value) { isBusy=value; document.querySelectorAll('button,input,select,textarea').forEach(node=>{node.disabled=value;}); el('app').setAttribute('aria-busy',String(value)); }
+function setBusy(value) { isBusy=value; document.querySelectorAll('button,input,select,textarea').forEach(node=>{node.disabled=value;}); el('app').setAttribute('aria-busy',String(value)); if(!value&&el('restoreBackup'))el('restoreBackup').disabled=!backupPlan; }
 function releaseImages() { for(const url of imageURLs.values()) URL.revokeObjectURL(url); imageURLs.clear(); }
 async function refresh() {
   [records,deliveries,plates]=await Promise.all(['receipts','deliveries','plates'].map(name=>repository.read(name)));
   records.sort((a,b)=>b.created_at.localeCompare(a.created_at)); deliveries.sort((a,b)=>b.created_at.localeCompare(a.created_at)); plates.sort((a,b)=>a.plate_number.localeCompare(b.plate_number));
 }
 function changed() { channel?.postMessage({changed:true}); }
+function backupsDialog() {
+  if(!repository)return;
+  backupPlan=null;
+  showDialog('备份与恢复',`<section class="backup-section"><h3>保存整套备份</h3><p>包含已保存的收货记录、全部照片与文档、送货单和车牌。未保存的表单不在备份内。</p><button class="button secondary" type="button" data-action="export-backup">下载整套备份</button><p class="hint">下载后请在浏览器的下载列表确认文件已保存。备份含原始业务资料与附件。</p></section><section class="backup-section"><h3>从备份恢复</h3><label class="backup-file-label" for="backupInput">选择 NewTree 备份文件</label><input id="backupInput" type="file" accept=".ntbackup,application/octet-stream" data-backup-file><p class="hint">最多 512 MB。先校验并预览，点击恢复后才写入。已有相同资料会跳过；有冲突则整份停止，不覆盖现有资料。</p><div id="backupPreview" aria-live="polite"></div></section><p id="backupStatus" class="hint" role="status" aria-live="polite"></p><p id="backupError" class="form-error" role="alert"></p>`,`<button type="button" class="button primary" id="restoreBackup" data-action="restore-backup" disabled>恢复这份备份</button>`);
+}
+function backupProgress(message) { if(el('backupStatus'))el('backupStatus').textContent=message; }
+async function exportBackup() {
+  if(!repository)return;
+  el('backupError').textContent='';setBusy(true);backupProgress('正在完整读取已保存资料…');
+  try {
+    const blob=await createBackup(await repository.snapshot(),backupProgress),url=URL.createObjectURL(blob),anchor=document.createElement('a');
+    anchor.href=url;anchor.download=backupDownloadName();document.body.appendChild(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
+    backupProgress('备份文件已生成，请在浏览器下载列表中确认保存完成。');
+  } catch(error) { el('backupError').textContent=error.message;backupProgress(''); }
+  finally { setBusy(false); }
+}
+async function inspectBackup(file) {
+  if(isBusy||!repository)return;
+  backupPlan=null;el('backupPreview').innerHTML='';el('backupError').textContent='';setBusy(true);backupProgress('正在读取并校验备份，请稍候…');
+  try {
+    const source=await readBackup(file,backupProgress),current=await repository.snapshot();
+    backupPlan=await prepareRestore(current,source,backupProgress);
+    const labels={receipts:'收货记录',files:'附件',deliveries:'送货单',plates:'车牌'};
+    el('backupPreview').innerHTML=`<p class="backup-date">备份时间：${html(stamp(source.backup_created_at))}</p><dl class="backup-counts">${Object.entries(labels).map(([name,label])=>`<div><dt>${label}</dt><dd>新增 ${backupPlan.added[name]} · 已有 ${backupPlan.skipped[name]}</dd></div>`).join('')}</dl><p class="hint">确认后新增以上资料，当前未保存表单会保留。</p>`;
+    backupProgress('校验完成，请核对后点击「恢复这份备份」。');
+  } catch(error) { backupPlan=null;el('backupError').textContent=error.message;backupProgress('没有写入或更改资料。'); }
+  finally { setBusy(false); }
+}
+async function restoreSelectedBackup() {
+  if(!backupPlan||!repository)return;
+  let restored=false;
+  el('backupError').textContent='';setBusy(true);backupProgress('正在恢复资料和附件，请稍候…');
+  try {
+    const added=await repository.restoreBackup(backupPlan);restored=true;backupPlan=null;modalRevision=null;el('modal').close();
+    const count=Object.values(added).reduce((sum,n)=>sum+n,0);
+    await finishSave(count?'备份已恢复，原有资料与未保存表单已保留。':'备份资料已存在，没有重复添加。');
+  } catch(error) { backupPlan=null;if(restored){changed();toast('备份已恢复，页面暂时无法刷新，请重新打开页面查看。');}else{el('backupError').textContent=error.message;backupProgress('本次恢复未完成，原有资料保持不变。');} }
+  finally { setBusy(false); }
+}
 function restoreReceiptEditor(record) {
   editing=record;receiptDraft={supplier:record.supplier_name,store:record.store_number,boxes:record.boxes,pallets:record.pallets,guia:record.guia_amount??'',factura:record.factura_amount??'',notes:record.notes};
   receiptFiles=record.files.map(meta=>({meta}));receiptDirty=false;
@@ -48,7 +89,7 @@ async function finishSave(message) {
 }
 function render() {
   releaseImages();
-  el('app').innerHTML=`<main class="wrap"><header class="topbar"><div class="topbar-main"><div class="brand"><div class="brand-mark">N</div><div><p>业务管理平台</p><h1>NEWTREE</h1></div></div><span class="local-badge">本机保存</span></div><div class="nav-row"><nav class="page-nav" aria-label="主要功能">${Object.entries(pageNames).map(([id,label])=>`<button class="button page-link ${page===id?'active':''}" data-action="navigate" data-page="${id}" ${page===id?'aria-current="page"':''}>${label}</button>`).join('')}</nav></div></header><div class="workspace-context"><div class="workspace-context-title"><span>当前工作区</span><strong>${pageNames[page]}</strong></div><p>${page==='receiving'?'直接填写供应商、门店与实际到货资料。':page==='orders'?'集中查看收货记录、金额和附件。':'记录这一车货的送往门店、批次条码与箱数。'}</p></div>${fatal?`<div class="notice offline-error" role="alert">${html(fatal)}<p>资料尚未保存。请使用 Chrome／Edge 的普通窗口，或双击 start.bat 后打开本机地址。</p></div>`:page==='receiving'?receivingPage():page==='orders'?ordersPage():deliveryPage()}<footer class="local-footer">资料、照片与文档仅保存在当前浏览器，请固定使用同一浏览器与打开地址。<span>NEWTREE · 三面板版</span></footer></main>`;
+  el('app').innerHTML=`<main class="wrap"><header class="topbar"><div class="topbar-main"><div class="brand"><div class="brand-mark">N</div><div><p>业务管理平台</p><h1>NEWTREE</h1></div></div><span class="local-badge">本机保存</span></div><div class="nav-row"><nav class="page-nav" aria-label="主要功能">${Object.entries(pageNames).map(([id,label])=>`<button class="button page-link ${page===id?'active':''}" data-action="navigate" data-page="${id}" ${page===id?'aria-current="page"':''}>${label}</button>`).join('')}</nav></div></header><div class="workspace-context"><div class="workspace-context-title"><span>当前工作区</span><strong>${pageNames[page]}</strong></div><p>${page==='receiving'?'直接填写供应商、门店与实际到货资料。':page==='orders'?'集中查看收货记录、金额和附件。':'记录这一车货的送往门店、批次条码与箱数。'}</p></div>${fatal?`<div class="notice offline-error" role="alert">${html(fatal)}<p>资料尚未保存。请使用 Chrome／Edge 的普通窗口，或双击 start.bat 后打开本机地址。</p></div>`:page==='receiving'?receivingPage():page==='orders'?ordersPage():deliveryPage()}<footer class="local-footer">资料、照片与文档仅保存在当前浏览器，请固定使用同一浏览器与打开地址。<span class="footer-tools">${repository?'<button type="button" class="view backup-link" data-action="backups">备份与恢复</button>':''}<span>NEWTREE · 三面板版</span></span></footer></main>`;
   hydrateImages();
 }
 function stats(rows) { const t=receiptTotals(rows);return `<div class="stats">${[['收货记录',`${t.count} 笔`],['到货箱数',`${t.boxes} 箱`],['到货板数',`${t.pallets} 板`],['Guía 合计',money(t.guia)],['Factura 合计',money(t.factura)]].map(([label,value])=>`<div class="card stat"><span class="stat-label">${label}</span><span class="stat-value">${value}</span></div>`).join('')}</div>`; }
@@ -110,7 +151,7 @@ function platesDialog() { plateDirty=false;showDialog('车牌管理',`<p class="
 function closeDialog() {
   if(isBusy)return false;
   if(plateDirty&&el('vehiclePlateInput')?.value.trim()&&!window.confirm('车牌还没有保存，确定放弃吗？'))return false;
-  plateDirty=false;modalRevision=null;previewSequence++;el('modal').close();return true;
+  plateDirty=false;backupPlan=null;modalRevision=null;previewSequence++;el('modal').close();return true;
 }
 function resetReceipt() { receiptDraft={};receiptFiles=[];editing=null;receiptDirty=false; }
 function discardCurrent() { if((receiptDirty||deliveryDirty)&&!window.confirm('有尚未保存的资料，确定放弃并离开吗？'))return false;return true; }
@@ -155,6 +196,7 @@ document.addEventListener('change',async event=>{
   const node=event.target;
   if(isBusy&&node.type!=='file')return;
   try {
+    if(node.dataset.backupFile!==undefined){const file=node.files?.[0];if(file)await inspectBackup(file);return;}
     if(node.closest('#receiptForm')&&node.type!=='file'){receiptDraft[node.id]=node.value;receiptDirty=true;}
     if(node.dataset.receiptUpload){await stageFiles(node.files,node.dataset.receiptUpload);node.value='';}
     if(node.dataset.financialUpload){
@@ -196,6 +238,9 @@ document.addEventListener('click',async event=>{
     if(action==='close-dialog')closeDialog();
     if(action==='close-image'){previewSequence++;el('imageDialog').close();}
     if(action==='plates')platesDialog();
+    if(action==='backups')backupsDialog();
+    if(action==='export-backup')await exportBackup();
+    if(action==='restore-backup')await restoreSelectedBackup();
     if(action==='scan-qr')scanDeliveryQr();
     if(action==='add-barcode'){
       addCurrentBarcode();

@@ -8,5 +8,6 @@ Browser-check.html
 !.env.example
 *.log
 *.zip
+*.ntbackup
 .DS_Store
 Thumbs.db

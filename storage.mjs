@@ -1,4 +1,5 @@
 import { must, receiptRecord, validateAttachments, deliveryRecord, plateRecord } from './model.mjs';
+import { BACKUP_STORES, backupState, validateBackupSnapshot } from './backup.mjs';
 
 export function openLocalDatabase(factory = globalThis.indexedDB, name = 'newtree-original-offline-v1') {
   return new Promise((resolve,reject) => {
@@ -29,13 +30,48 @@ export class LocalRepository {
       tx.onerror = tx.onabort = () => reject(new Error('无法读取本机资料，请重新打开页面。'));
     });
   }
+  snapshot() {
+    return new Promise((resolve,reject) => {
+      const tx = this.transaction(BACKUP_STORES,'readonly'), result = {};
+      for (const name of BACKUP_STORES) { const request = tx.objectStore(name).getAll(); request.onsuccess = () => { result[name] = request.result; }; }
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = tx.onabort = () => reject(new Error('无法完整读取本机资料，未生成备份。请重新打开页面后重试。'));
+    });
+  }
+  restoreBackup(plan) {
+    const next = validateBackupSnapshot(plan.result);
+    return this.mutate(BACKUP_STORES,(tx,done,fail) => {
+      const current = {}; let pending = BACKUP_STORES.length;
+      for (const name of BACKUP_STORES) {
+        const request = tx.objectStore(name).getAll();
+        request.onsuccess = () => {
+          current[name] = request.result; if (--pending) return;
+          try {
+            must(backupState(current) === plan.expected, '校验后本机资料已变化，请重新选择备份文件并核对后再恢复。');
+            const additions = {};
+            for (const store of BACKUP_STORES) {
+              const before = new Map(current[store].map(row => [row.id,row])), after = new Map(next[store].map(row => [row.id,row]));
+              for (const row of before.values()) {
+                const comparison = Object.fromEntries(BACKUP_STORES.map(key => [key,[]])); comparison[store] = [row];
+                const wanted = { ...comparison, [store]:after.has(row.id)?[after.get(row.id)]:[] };
+                must(backupState(comparison) === backupState(wanted), '恢复不能覆盖或删除现有资料。');
+              }
+              const rows = next[store].filter(row => !before.has(row.id)); additions[store] = rows.length;
+              for (const row of rows) tx.objectStore(store).add(row);
+            }
+            done(additions);
+          } catch(error) { fail(error); }
+        };
+      }
+    });
+  }
   mutate(stores,action) {
     return new Promise((resolve,reject) => {
       const tx = this.transaction(stores,'readwrite'); let result, failure;
       const fail = error => { failure = error; try { tx.abort(); } catch {} };
       tx.oncomplete = () => resolve(result);
       tx.onerror = () => {};
-      tx.onabort = () => reject(failure || new Error(tx.error?.name === 'QuotaExceededError' ? '本机保存空间不足，资料没有保存。请释放空间后重试。' : tx.error?.name === 'ConstraintError' ? '编号已存在，请修改编号后重试。' : '本机保存失败，原有资料保持不变，请重试。'));
+      tx.onabort = () => reject(failure?.name === 'QuotaExceededError' ? new Error('本机保存空间不足，资料没有保存。请释放空间后重试。') : failure || new Error(tx.error?.name === 'QuotaExceededError' ? '本机保存空间不足，资料没有保存。请释放空间后重试。' : tx.error?.name === 'ConstraintError' ? '编号已存在，请修改编号后重试。' : '本机保存失败，原有资料保持不变，请重试。'));
       try { action(tx,value => { result = value; },fail); } catch(error) { fail(error); }
     });
   }
