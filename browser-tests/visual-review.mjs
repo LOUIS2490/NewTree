@@ -65,6 +65,9 @@ try {
   await page.locator('#receiptForm button[type="submit"]').click(); await page.locator('.record').waitFor(); await idle(page);
   await navigate(page, 'orders'); await capture(page, 'desktop-orders');
   await page.setViewportSize({ width: 390, height: 844 }); await capture(page, 'mobile-orders');
+  await page.setViewportSize({ width: 320, height: 700 }); await capture(page, 'narrow-orders');
+  await page.locator('#orderCards [data-action="detail"]').click(); await capture(page, 'narrow-detail'); await page.locator('#modal [data-action="close-dialog"]').click();
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('#orderCards [data-action="detail"]').click(); await capture(page, 'mobile-detail');
   await page.locator('#modal').evaluate(dialog => { dialog.scrollTop = dialog.scrollHeight; }); await capture(page, 'mobile-detail-bottom');
   await page.locator('#modal [data-action="close-dialog"]').click();
