@@ -42,7 +42,7 @@ try{
     await openBackup(sourcePage);const downloadEvent=sourcePage.waitForEvent('download');await sourcePage.locator('[data-action="export-backup"]').click();const download=await downloadEvent;
     assert.match(download.suggestedFilename(),/^NewTree-backup-\d{4}-\d{2}-\d{2}-\d{6}\.ntbackup$/);
     const archive=await readFile(await download.path()),parsed=await readBackup(new Blob([archive]));assert.equal(backupState(parsed),backupState(source));
-    for(let i=0;i<source.files.length;i++)assert.deepEqual(Buffer.from(await parsed.files[i].blob.arrayBuffer()),Buffer.from(await source.files[i].blob.arrayBuffer()));
+    for(const file of source.files)assert.deepEqual(Buffer.from(await parsed.files.find(row=>row.id===file.id).blob.arrayBuffer()),Buffer.from(await file.blob.arrayBuffer()));
     await closeBackup(sourcePage);assert.equal(await sourcePage.locator('#supplier').inputValue(),'未保存的草稿');marked(scenario,'download archive contains saved records and original bytes; excludes and preserves draft');
     const targetContext=await newContext(),target=await targetContext.newPage();await boot(target,appUrl);
     const existing=emptyBackupData();existing.plates=[plateRecord('TEST12')];existing.receipts=[receiptRecord({supplier_name:'原有资料须保留',store_number:5,boxes:2,pallets:0})];await seed(target,existing);await target.reload();await target.locator('#supplier').fill('恢复后保留的草稿');
