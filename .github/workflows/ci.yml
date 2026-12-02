@@ -31,6 +31,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Test actual browser flows
         run: node browser-tests/run.mjs
+      - name: Test phone-only QR scanning
+        run: node browser-tests/qr.mjs
       - name: Inspect three-panel layouts
         if: runner.os == 'Linux'
         run: node browser-tests/visual-review.mjs --verify-layout

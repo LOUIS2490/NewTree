@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 4173);
-const allowed = new Set(['index.html', 'workspace.mjs', 'model.mjs', 'storage.mjs', 'styles.css', 'offline.css', 'Browser-check.html']);
-const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8' };
+const allowed = new Set(['index.html', 'workspace.mjs', 'qr-scanner.mjs', 'vendor/jsQR.js', 'model.mjs', 'storage.mjs', 'styles.css', 'offline.css', 'Browser-check.html']);
+const mime = { '.js': 'text/javascript; charset=utf-8', '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8' };
 const server = http.createServer(async (req, res) => {
   try {
     if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405, { Allow: 'GET, HEAD' }); res.end(); return; }
@@ -18,7 +18,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, {
       'Content-Type': mime[path.extname(filename)], 'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': `default-src 'self'; script-src 'self'${relative === 'Browser-check.html' ? " 'unsafe-inline'" : ''}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
+      'Content-Security-Policy': `default-src 'self'; script-src 'self'${relative === 'Browser-check.html' ? " 'unsafe-inline'" : ''}; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
     });
     res.end(req.method === 'HEAD' ? undefined : await readFile(filename));
   } catch { res.writeHead(400); res.end('Bad request'); }

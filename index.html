@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#103c35">
   <meta name="description" content="NEWTREE 收货登记、订单管理、送货单，本机保存版">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; connect-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; connect-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>NEWTREE · 收货与送货</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%23116b51'/%3E%3Cpath d='M12 29V11l16 18V11' fill='none' stroke='white' stroke-width='4'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
@@ -15,8 +15,10 @@
   <div id="app"><p class="starting">正在打开本机资料…</p></div>
   <dialog id="modal" aria-labelledby="dialogTitle"></dialog>
   <dialog id="imageDialog" aria-labelledby="imageTitle"></dialog>
+  <dialog id="qrDialog" aria-labelledby="qrTitle"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
   <noscript>请启用浏览器 JavaScript 以使用 NewTree 工作台。</noscript>
+  <script src="./vendor/jsQR.js"></script>
   <script type="module" src="./workspace.mjs"></script>
 </body>
 </html>

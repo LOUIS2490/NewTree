@@ -1,5 +1,6 @@
 import { STORES, FILE_KINDS, storeLabel, money, prepareFileBatch, barcodeItem, suggestedDeliveryNumber, receiptTotals } from './model.mjs';
 import { openLocalDatabase } from './storage.mjs';
+import { isPhoneDevice, MobileQrScanner } from './qr-scanner.mjs';
 
 const el = id => document.getElementById(id);
 const html = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
@@ -12,6 +13,17 @@ let receiptDraft = {}, receiptFiles = [], editing = null, receiptDirty = false;
 let deliveryDraft = {}, deliveryItems = [], deliveryDirty = false, manualNumber = false;
 let filters = { supplier:'', store:'' }, modalRevision = null, channel, imageObserver, plateDirty=false, imagePreviewURL=null, activeImageId=null, previewSequence=0;
 const imageURLs = new Map();
+let qrReader;
+function scanDeliveryQr() {
+  if (!isPhoneDevice() || page !== 'delivery') return;
+  qrReader ??= new MobileQrScanner(el('qrDialog'), value => {
+    if (page !== 'delivery' || !el('deliveryBarcode')) return;
+    deliveryDraft.deliveryBarcode = value; deliveryDirty = true;
+    el('deliveryBarcode').value = value; el('deliveryError').textContent = '';
+    toast('二维码已填入条码框，请选择门店和箱数后添加。');
+  });
+  qrReader.open();
+}
 try { if (typeof BroadcastChannel !== 'undefined') channel = new BroadcastChannel('newtree-original-offline-v1'); } catch {}
 function field(label,id,{ type='text', value='', required=false, min, max, step, placeholder='', full=false, content='', extra='' }={}) {
   const attr = `id="${id}" name="${id}" ${required ? 'required' : ''} ${min !== undefined ? `min="${min}"` : ''} ${max !== undefined ? `max="${max}"` : ''} ${step !== undefined ? `step="${step}"` : ''} ${extra}`;
@@ -84,7 +96,7 @@ function refreshOrderView() {
 }
 function deliveryPage() {
   const d=deliveryDraft, selected=d.stores??[];
-  return `<section><div class="orders-page-head"><div><h2>送货任务</h2><p>独立记录送货单、车牌、批次货物条码与箱数。</p></div><button class="button secondary" data-action="plates">车牌管理</button></div><div class="delivery-layout"><form id="deliveryForm" class="card delivery-form"><h3>建立送货单</h3><div class="login-form">${field('送货单 ID','deliveryOrderId',{required:true,value:d.deliveryOrderId??'',extra:'minlength="2" maxlength="100"',placeholder:'日期＋门店名称'})}<p class="hint">选择门店后自动填写，也可以手动修改。</p>${field('送货员','deliveryDriver',{required:true,value:d.deliveryDriver??'',extra:'maxlength="80" list="driverSuggestions"',placeholder:'填写送货员姓名'})}<datalist id="driverSuggestions">${[...new Set(deliveries.map(v=>v.driver_name))].map(v=>`<option value="${html(v)}"></option>`).join('')}</datalist>${field('车牌','deliveryPlate',{type:'select',required:true,content:'<option value="">请选择车牌</option>'+plates.map(p=>`<option value="${p.id}" ${p.id===d.deliveryPlate?'selected':''}>${html(p.plate_number)}</option>`).join('')})}<div class="field"><label>送往门店</label><div class="delivery-stores">${STORES.map(s=>`<label class="delivery-store-check"><input type="checkbox" data-delivery-store value="${s.store_number}" ${selected.includes(s.store_number)?'checked':''}>${storeLabel(s.store_number)}</label>`).join('')}</div></div><div class="field"><label for="deliveryBarcode">添加批次货物条码</label><input id="deliveryBarcode" type="text" value="${html(d.deliveryBarcode??'')}" maxlength="100" placeholder="扫描或输入这批货物的 Etiqueta 条码"><div class="form-grid barcode-entry"><select id="deliveryBarcodeStore" aria-label="条码对应门店">${storeOptions(d.deliveryBarcodeStore??'','对应门店',selected)}</select><input id="deliveryQuantity" type="number" min="1" max="2147483647" step="1" value="${html(d.deliveryQuantity??'1')}" aria-label="这批货物的箱数"></div><p class="hint">同一个条码只能对应一个门店，多箱请填写总箱数。</p><button type="button" class="button secondary add-barcode" data-action="add-barcode">＋ 添加条码到门店</button><div id="deliveryDraftItems" class="delivery-items">${deliveryItemRows()}</div></div>${field('备注','deliveryNotes',{type:'textarea',value:d.deliveryNotes??'',extra:'maxlength="500"',placeholder:'填写这一趟送货的备注'})}<p id="deliveryError" class="form-error" role="alert"></p><button class="button primary" type="submit">保存送货单</button></div></form><div class="task-list">${deliveries.length?deliveries.map(deliveryCard).join(''):'<div class="card empty">目前没有送货单。</div>'}</div></div></section>`;
+  return `<section><div class="orders-page-head"><div><h2>送货任务</h2><p>独立记录送货单、车牌、批次货物条码与箱数。</p></div><button class="button secondary" data-action="plates">车牌管理</button></div><div class="delivery-layout"><form id="deliveryForm" class="card delivery-form"><h3>建立送货单</h3><div class="login-form">${field('送货单 ID','deliveryOrderId',{required:true,value:d.deliveryOrderId??'',extra:'minlength="2" maxlength="100"',placeholder:'日期＋门店名称'})}<p class="hint">选择门店后自动填写，也可以手动修改。</p>${field('送货员','deliveryDriver',{required:true,value:d.deliveryDriver??'',extra:'maxlength="80" list="driverSuggestions"',placeholder:'填写送货员姓名'})}<datalist id="driverSuggestions">${[...new Set(deliveries.map(v=>v.driver_name))].map(v=>`<option value="${html(v)}"></option>`).join('')}</datalist>${field('车牌','deliveryPlate',{type:'select',required:true,content:'<option value="">请选择车牌</option>'+plates.map(p=>`<option value="${p.id}" ${p.id===d.deliveryPlate?'selected':''}>${html(p.plate_number)}</option>`).join('')})}<div class="field"><label>送往门店</label><div class="delivery-stores">${STORES.map(s=>`<label class="delivery-store-check"><input type="checkbox" data-delivery-store value="${s.store_number}" ${selected.includes(s.store_number)?'checked':''}>${storeLabel(s.store_number)}</label>`).join('')}</div></div><div class="field"><label for="deliveryBarcode">添加批次货物条码</label><div class="barcode-input-row"><input id="deliveryBarcode" type="text" value="${html(d.deliveryBarcode??'')}" maxlength="100" placeholder="扫描或输入这批货物的 Etiqueta 条码">${isPhoneDevice()?'<button type="button" class="button secondary scan-qr-button" data-action="scan-qr">扫描二维码</button>':''}</div><div class="form-grid barcode-entry"><select id="deliveryBarcodeStore" aria-label="条码对应门店">${storeOptions(d.deliveryBarcodeStore??'','对应门店',selected)}</select><input id="deliveryQuantity" type="number" min="1" max="2147483647" step="1" value="${html(d.deliveryQuantity??'1')}" aria-label="这批货物的箱数"></div><p class="hint">同一个条码只能对应一个门店，多箱请填写总箱数。</p><button type="button" class="button secondary add-barcode" data-action="add-barcode">＋ 添加条码到门店</button><div id="deliveryDraftItems" class="delivery-items">${deliveryItemRows()}</div></div>${field('备注','deliveryNotes',{type:'textarea',value:d.deliveryNotes??'',extra:'maxlength="500"',placeholder:'填写这一趟送货的备注'})}<p id="deliveryError" class="form-error" role="alert"></p><button class="button primary" type="submit">保存送货单</button></div></form><div class="task-list">${deliveries.length?deliveries.map(deliveryCard).join(''):'<div class="card empty">目前没有送货单。</div>'}</div></div></section>`;
 }
 function deliveryItemRows() { return deliveryItems.length?deliveryItems.map((i,index)=>`<div class="delivery-item"><span><strong>${html(i.barcode)}</strong><br><small>送往 ${storeLabel(i.store_number)} · ${i.quantity} 箱</small></span><button class="view" type="button" data-action="remove-barcode" data-index="${index}">移除</button></div>`).join(''):'<p class="hint">尚未添加批次货物条码。</p>'; }
 function deliveryCard(order) { return `<article class="card task-card offline-delivery-card"><div><h3>${html(order.delivery_number)} · ${html(order.vehicle_plate)}</h3><p>送货员：${html(order.driver_name)} · ${order.stores.length} 个门店 · ${order.items.length} 个批次条码 · ${order.items.reduce((s,i)=>s+i.quantity,0)} 箱</p><p>保存时间：${stamp(order.created_at)}</p>${order.notes?`<p>备注：${html(order.notes)}</p>`:''}${order.stores.map(n=>`<div class="delivery-stop"><strong>${storeLabel(n)}</strong><div class="delivery-barcodes">${order.items.filter(i=>i.store_number===n).map(i=>`${html(i.barcode)} × ${i.quantity} 箱`).join('、')||'无条码'}</div></div>`).join('')}</div><div class="delivery-card-actions"><button class="button danger" data-action="delete-delivery" data-id="${order.id}">删除送货单</button></div></article>`; }
@@ -184,6 +196,7 @@ document.addEventListener('click',async event=>{
     if(action==='close-dialog')closeDialog();
     if(action==='close-image'){previewSequence++;el('imageDialog').close();}
     if(action==='plates')platesDialog();
+    if(action==='scan-qr')scanDeliveryQr();
     if(action==='add-barcode'){
       addCurrentBarcode();
     }
@@ -215,7 +228,8 @@ document.addEventListener('keydown',event=>{if(event.key!=='Enter'||event.isComp
 el('modal').addEventListener('cancel',event=>{event.preventDefault();closeDialog();});
 el('imageDialog').addEventListener('close',()=>{previewSequence++;if(imagePreviewURL)URL.revokeObjectURL(imagePreviewURL);imagePreviewURL=null;activeImageId=null;});
 window.addEventListener('beforeunload',event=>{if(receiptDirty||deliveryDirty||plateDirty||isBusy){event.preventDefault();event.returnValue='';}});
-window.addEventListener('pagehide',()=>{previewSequence++;releaseImages();if(imagePreviewURL)URL.revokeObjectURL(imagePreviewURL);imagePreviewURL=null;});
+window.addEventListener('pagehide',()=>{qrReader?.close();previewSequence++;releaseImages();if(imagePreviewURL)URL.revokeObjectURL(imagePreviewURL);imagePreviewURL=null;});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)qrReader?.pause();});
 window.addEventListener('pageshow',event=>{if(!event.persisted)return;hydrateImages();if(el('imageDialog').open&&activeImageId)void fileAction(activeImageId,true).catch(error=>toast(error.message));});
 if(channel)channel.onmessage=async()=>{
   try{

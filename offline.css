@@ -24,3 +24,19 @@
 @media(max-width:700px){.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;scroll-snap-type:none;margin-inline:0}.stats .stat{min-width:0}.stats .stat:last-child{grid-column:1/-1}.modal-top .close{min-width:40px;min-height:40px}}
 @media(max-width:560px){.modal{--modal-y:20px;--modal-x:16px}}
 @media(max-width:700px){.mobile-orders .attachment-row{grid-template-columns:84px minmax(0,1fr)}.mobile-orders .attachment-label{min-width:0}}
+
+/* Phone QR scanner: entry is rendered only for phone devices. */
+.barcode-input-row{display:flex;gap:8px;align-items:stretch}
+.barcode-input-row input{min-width:0;flex:1}
+.scan-qr-button{flex-shrink:0;padding-inline:12px;white-space:nowrap}
+.qr-modal{max-width:520px}
+.qr-view{position:relative;background:#14231e;border-radius:12px;overflow:hidden;min-height:180px;margin-top:16px}
+.qr-view video{display:block;width:100%;height:min(42dvh,320px);object-fit:cover}
+.qr-guide{position:absolute;width:55%;aspect-ratio:1;max-height:85%;inset:50% auto auto 50%;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:12px;pointer-events:none}
+.qr-status{font-size:14px;line-height:1.65;margin:14px 0;overflow-wrap:anywhere;min-height:24px}
+.qr-status[data-error="true"]{color:#a52a2a}
+.qr-tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.qr-photo-label{position:relative;cursor:pointer;display:inline-flex;align-items:center}
+.qr-photo-input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;padding:0;border:0}
+.qr-photo-label:focus-within{outline:2px solid #167355;outline-offset:3px}
+@media(max-width:400px){.barcode-input-row{flex-wrap:wrap}.barcode-input-row input{flex-basis:100%}.scan-qr-button{width:100%}}
