@@ -1,4 +1,4 @@
-# NEWTREE 三面板 · 本机保存版 v0.3.6
+# NEWTREE 三面板 · 本机保存版 v0.3.7
 
 依据用户提供的 NEWTREE v75 三个代码摘录及共用页面样式，按本轮确认范围重新实现：
 
@@ -9,6 +9,16 @@
 | 送货任务 | 保存这一车货的送货单 ID、送货员姓名、车牌、送往门店、批次条码、对应门店、箱数和备注；查看及删除送货单；添加车牌 |
 
 本版没有员工登录、采购订单前置、分货／点货任务、任务发布、接受任务、状态推进或计时。送货单独立记录，不强制关联某笔收货或商品库存。页面不提供路线排序功能，门店代表本车本趟目的地。
+
+## v0.3.7 手机二维码扫描
+
+送货任务的批次条码框旁增加「扫描二维码」，仅手机设备出现，电脑缩小窗口也不会显示。支持后置相机实时识别，或拍照／选择图片在本机识别。结果只填入条码框，继续选择门店、箱数并添加；不会自动保存送货单。关闭、识别成功、离开页面或切到后台时停止相机。
+
+识别代码打包在网页内，不联网、不上传图片。沿用原条码的非空、最多 100 字符规则。手机浏览器的相机权限、文件打开限制及详细操作见 [QR-GUIDE.md](QR-GUIDE.md)。
+
+[下载 v0.3.7 离线网页包](https://github.com/LOUIS2490/NewTree/raw/refs/heads/main/downloads/NewTree-v0.3.7.zip)。解压后替换原位置的同名网页，继续使用原浏览器；保存的资料不在压缩包里。
+
+30 项 Node 检查、Windows／Linux 18 组新增扫码检查及原有 66 组业务浏览器流程通过；既有 14 组布局检查通过。实体手机相机和文件打开方式仍需实机确认，详细证据见 [BROWSER-VALIDATION.md](BROWSER-VALIDATION.md)。
 
 ## v0.3.6 原版布局核对
 
@@ -126,7 +136,7 @@ node --test tests/*.test.mjs
 node build.mjs
 ```
 
-没有第三方运行时依赖。构建输出包括 `dist/` 和单文件 `NewTree.html`。页面不使用 CDN、外部字体、Supabase、云端上传或推送；内容安全策略阻止应用的数据网络连接。
+无需安装运行时依赖；网页内置 jsQR 1.4.0（Apache-2.0），来源与许可见 `vendor/`。构建输出包括 `dist/` 和单文件 `NewTree.html`。页面不使用 CDN、外部字体、Supabase、云端上传或推送；内容安全策略阻止应用的数据网络连接。
 
 构建同时生成独立 `Browser-check.html`。通过源码本机服务验收时，先运行 `node build.mjs`，再打开 `http://127.0.0.1:4173/Browser-check.html`；正式系统继续使用 `http://127.0.0.1:4173/`。两页位于同一地址来源，仍各用独立资料库。双击文件打开方式和本机服务打开方式需分别验收，结果不能相互替代。
 
@@ -134,7 +144,7 @@ node build.mjs
 
 Node 自动验证覆盖字段、事务适配器、保存失败回滚、附件数量、记录修改及送货单流程；新增的 `browser-tests/run.mjs` 又在真实 Chromium 中检查完整表单、IndexedDB、原图、下载、刷新和浏览器进程重启。尺寸检查及自动截图不能代替所有设备的人工视觉验收，详见 `VALIDATION.md` 与 `BROWSER-VALIDATION.md`。
 
-浏览器测试工具只在 `browser-tests/` 独立安装，不是业务网页依赖。需要手动运行时，先 `node build.mjs`，进入该目录执行 `npm install`、`npx playwright install --with-deps chromium`，返回项目根目录后执行 `node browser-tests/run.mjs`。只会新建临时测试资料，不使用日常浏览器配置。
+浏览器测试工具只在 `browser-tests/` 独立安装，不是业务网页依赖。需要手动运行时，先 `node build.mjs`，进入该目录执行 `npm install`、`npx playwright install --with-deps chromium`，返回项目根目录后执行 `node browser-tests/run.mjs` 和 `node browser-tests/qr.mjs`。只会新建临时测试资料，不使用日常浏览器配置。
 
 源码交付仓库：[LOUIS2490/NewTree](https://github.com/LOUIS2490/NewTree)。仓库保存代码，不是可直接操作系统的网页地址；本版没有发布线上网站，仍按用户确认范围在本机使用。
 

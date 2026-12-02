@@ -1,7 +1,9 @@
 # 离线网页下载
 
-[下载 NewTree v0.3.6](https://github.com/LOUIS2490/NewTree/raw/refs/heads/main/downloads/NewTree-v0.3.6.zip)。需要使用有权访问本仓库的 GitHub 账号。原 v0.3.5 下载包保留供版本核对。
+[下载 NewTree v0.3.7](https://github.com/LOUIS2490/NewTree/raw/refs/heads/main/downloads/NewTree-v0.3.7.zip)，需使用有权访问本仓库的 GitHub 账号。
 
-解压后双击 `NewTree.html`。已有资料时，用新版同名文件替换原位置的旧文件，继续使用原浏览器；压缩包不包含业务资料。`Browser-check.html` 为独立保存验收页，日常登记无需先运行。
+解压后打开 `NewTree.html`。已有资料时，将新版同名文件替换原位置文件，继续使用原浏览器，不清理网站资料。压缩包不包含业务资料。`Browser-check.html` 是独立保存验收页。
 
-本包中的业务代码已通过 Windows／Linux 共 66 组 Chromium 流程。源码、构建方式及验收边界见项目根目录文档。
+手机进入送货任务，可在条码框旁扫描二维码或拍照／选图识别，结果填入条码框后按原流程选择门店、箱数和添加货物。电脑没有扫码入口。手机相机权限及打开方式说明见包内 `QR-GUIDE.md`。识别库、许可证均内置，无需联网。
+
+源代码及验收证据见项目根目录。v0.3.7 通过 30 项 Node 检查、Windows／Linux 共 18 组扫码检查及既有 66 组业务流程；14 组既有布局检查通过。自动化模拟不代表实体手机镜头已经验收。旧版压缩包保留供版本核对。

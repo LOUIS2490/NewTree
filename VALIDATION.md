@@ -1,4 +1,16 @@
-# v0.3.6 验证记录
+# v0.3.7 验证记录
+
+本版代码提交 [1571676f22427624771ea560ffd4aab34602e48d](https://github.com/LOUIS2490/NewTree/commit/1571676f22427624771ea560ffd4aab34602e48d) 的 [GitHub Actions 验收](https://github.com/LOUIS2490/NewTree/actions/runs/46796371694)全部成功。
+
+- 30 项 Node 检查通过，包括手机识别、二维码条码规则，以及关闭／暂停后迟到相机授权的资源释放。
+- Windows 与 Linux Chromium 各 9 组二维码检查，共 18 组：桌面和窄桌面无入口、iPhone／Android 参数模拟、断网 file:// 单文件选图识别、错误图片／无二维码／长度与大小限制、关闭重开／Escape、横屏、无外部请求，以及真实 getUserMedia 视频帧识别后停止相机。
+- 原有三种场景、两个操作系统共 66 组业务浏览器流程通过；Linux 14 组既有布局检查通过，另生成 1 组原样式参照图。
+
+二维码图片由测试代码生成，实时相机使用 Chromium 虚拟摄像头提供实际视频帧，识别使用内置 jsQR，没有替换识别器。扫码只填入原条码框，原门店、箱数与其他草稿保留，再通过原按钮添加。QR 截图及 JSON 报告存入工作流的浏览器报告产物。
+
+边界：手机设备参数模拟使用 Chromium，并未在实体 iPhone／Android 或 Safari 上调用真实手机镜头；手机系统的文件预览器、相机权限与日常打开方式仍需实机核对。操作见 [QR-GUIDE.md](QR-GUIDE.md)。本次没有变更 IndexedDB 名称／版本和收货、订单的数据结构。
+
+## v0.3.6 验证记录
 
 ## 当前验收状态
 

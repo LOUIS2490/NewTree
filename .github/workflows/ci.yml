@@ -55,4 +55,6 @@ jobs:
             ACCEPTANCE.md
             BROWSER-VALIDATION.md
             LAYOUT-REVIEW.md
+            QR-GUIDE.md
+            vendor/LICENSE-jsQR.txt
           retention-days: 30
