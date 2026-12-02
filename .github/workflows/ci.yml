@@ -33,7 +33,7 @@ jobs:
         run: node browser-tests/run.mjs
       - name: Inspect three-panel layouts
         if: runner.os == 'Linux'
-        run: node browser-tests/visual-review.mjs --emit-images --verify-layout
+        run: node browser-tests/visual-review.mjs --verify-layout
       - name: Retain browser report
         if: always()
         uses: actions/upload-artifact@v4
@@ -52,4 +52,5 @@ jobs:
             Browser-check.html
             ACCEPTANCE.md
             BROWSER-VALIDATION.md
+            LAYOUT-REVIEW.md
           retention-days: 30
