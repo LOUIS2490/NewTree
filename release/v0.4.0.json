@@ -22,7 +22,8 @@
     },
     "github_actions": "https://github.com/LOUIS2490/NewTree/actions/runs/47449279802",
     "github_linux": "success (75 flows and 14 layout checks)",
-    "github_windows": "pending browser installation at the time of this record"
+    "github_windows": "success (75 flows)",
+    "github_actions_status": "completed, success"
   },
   "files": [
     {
