@@ -1,0 +1,5 @@
+import { sqliteTable,text,integer,primaryKey,index } from 'drizzle-orm/sqlite-core';
+export const spaces=sqliteTable('nt_spaces',{owner:text('owner').primaryKey().notNull(),revision:integer('revision').default(0).notNull(),writeToken:text('write_token').default('').notNull()});
+export const records=sqliteTable('nt_records',{owner:text('owner').notNull(),kind:text('kind').notNull(),id:text('id').notNull(),payload:text('payload').notNull()},t=>[primaryKey({columns:[t.owner,t.kind,t.id]})]);
+export const uploads=sqliteTable('nt_uploads',{owner:text('owner').notNull(),token:text('token').notNull(),objectKey:text('object_key').notNull(),meta:text('meta').notNull(),digest:text('digest').notNull(),status:text('status').notNull(),expires:integer('expires').notNull()},t=>[primaryKey({columns:[t.owner,t.token]}),index('nt_uploads_cleanup').on(t.owner,t.status,t.expires)]);
+export const operations=sqliteTable('nt_operations',{owner:text('owner').notNull(),id:text('id').notNull(),hash:text('hash').notNull(),response:text('response').notNull()},t=>[primaryKey({columns:[t.owner,t.id]})]);

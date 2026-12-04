@@ -1,4 +1,4 @@
-# NEWTREE 三面板 · 本机保存版 v0.3.8
+# NEWTREE 三面板 · 多设备同步版 v0.4.0
 
 依据用户提供的 NEWTREE v75 三个代码摘录及共用页面样式，按本轮确认范围重新实现：
 
@@ -12,11 +12,21 @@
 
 ## 网页试用
 
-主要使用浏览器按你的反馈为 Chrome，手机基础试用反馈暂时正常。本轮 41 项 Node 与 Windows／Linux 132 组浏览器检查通过，下一轮用少量真实资料核对一笔收货和一趟送货，见 [TRIAL-ACCEPTANCE.md](TRIAL-ACCEPTANCE.md)。
+日常使用以 Chrome 为主。v0.4.0 增加联网多设备同步：收货记录、送货单、车牌和附件原件保存在服务器，手机和电脑用同一网址、同一 ChatGPT 账号读取同一套资料。功能和容量说明见 [CLOUD-SYNC.md](CLOUD-SYNC.md)。
 
-[打开 NewTree 网页试用版](https://newtree-operations-louis2490.lcm2004924.chatgpt.site)。目前仅你当前的 ChatGPT 账号可访问。发布的业务代码为 v0.3.8；手机直接用浏览器打开 HTTPS 地址即可开始实机验收。
+[打开 NewTree 网页试用版](https://newtree-operations-louis2490.lcm2004924.chatgpt.site)。目前仅你当前的 ChatGPT 账号可访问。同步版沿用此 HTTPS 地址和个人访问范围，不增加员工登录。
 
-首次打开新网址不会自动出现旧文件位置的资料；在离线版下载 .ntbackup，再到新网址恢复。手机、电脑仍各自保存资料，尚未增加云端同步。迁移步骤、手机验收和发布验证边界见 [WEB-TRIAL.md](WEB-TRIAL.md)。
+旧资料不自动上传或删除。原网址中的旧本机资料，可在同步页底部「备份与恢复 → 下载此浏览器旧备份」导出，再选择该文件恢复到服务器；旧文件位置的资料先在原离线版导出。迁移步骤见 [WEB-TRIAL.md](WEB-TRIAL.md)。独立离线网页继续只保存本机资料。
+
+## v0.4.0 多设备同步
+
+- 真实云端记录和附件持久化；其他设备前台空闲时约每 10 秒检查更新。
+- 保留填写中的表单；过期编辑和旧备份预览不能覆盖服务器的新资料。
+- 附件先上传和校验，再与整笔记录原子提交。保存失败不会出现半张单据；回复丢失后用同一请求编号重试。
+- 原浏览器资料保留，通过备份预览后手动迁移；同步版也能导出包含云端原附件的完整备份。
+- 当前每账号记录信息最多 6 MB（不含附件原件）；每份附件仍最多 10 MB。云端必须联网才能保存，没有离线排队或团队共享。
+
+构建生产版：`node cloud-build.mjs`。数据库结构、发布和维护说明见 [CLOUD-SYNC.md](CLOUD-SYNC.md)。下列 v0.3.x 章节记录历史离线版本；其中本机保存说明仅适用于离线打开方式。
 
 ## v0.3.8 整套备份与恢复
 
@@ -164,6 +174,6 @@ Node 自动验证覆盖字段、事务适配器、保存失败回滚、附件数
 
 浏览器测试工具只在 `browser-tests/` 独立安装，不是业务网页依赖。需要手动运行时，先 `node build.mjs`，进入该目录执行 `npm install`、`npx playwright install --with-deps chromium`，返回项目根目录后执行 `node browser-tests/run.mjs`、`node browser-tests/qr.mjs` 和 `node browser-tests/backup.mjs`。只会新建临时测试资料，不使用日常浏览器配置。
 
-源码交付仓库：[LOUIS2490/NewTree](https://github.com/LOUIS2490/NewTree)。仓库保存代码，不是可直接操作系统的网页地址；本版没有发布线上网站，仍按用户确认范围在本机使用。
+源码交付仓库：[LOUIS2490/NewTree](https://github.com/LOUIS2490/NewTree)。仓库保存代码，不是可直接操作系统的网页地址；线上地址见本文开头；GitHub 保存完整源码，网页部署另行构建发布。
 
 从 GitHub 下载源码后，安装 Node.js 20 或更新版本，双击 `start.bat`，在浏览器打开 `http://127.0.0.1:4173/`。若需要双击打开的单文件网页，先在源码目录运行 `node build.mjs`，再打开生成的 `NewTree.html`。`Browser-check.html` 是独立验收页，按 `ACCEPTANCE.md` 操作。

@@ -10,6 +10,7 @@ jobs:
           node-version: '24'
       - run: node --test tests/*.test.mjs
       - run: node build.mjs
+      - run: node cloud-build.mjs
   browser-acceptance:
     strategy:
       fail-fast: false
@@ -35,6 +36,10 @@ jobs:
         run: node browser-tests/qr.mjs
       - name: Test backup and recovery
         run: node browser-tests/backup.mjs
+      - name: Build and test multi-device synchronization
+        run: |
+          node cloud-build.mjs
+          node browser-tests/cloud.mjs
       - name: Inspect three-panel layouts
         if: runner.os == 'Linux'
         run: node browser-tests/visual-review.mjs --verify-layout

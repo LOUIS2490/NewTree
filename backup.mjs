@@ -25,7 +25,11 @@ function uniqueRows(rows, label) {
 }
 // Validate records through the same business rules as ordinary saves; preserve
 // their actual IDs, timestamps and revisions rather than creating replacements.
-export function validateBackupSnapshot(input) {
+export function validateBackupSnapshot(input) { return validateSnapshot(input, true); }
+// Server-side metadata validation. Actual bytes are verified separately against
+// immutable, authenticated uploads; browser backups always require real Blobs.
+export function validateSnapshotMetadata(input) { return validateSnapshot(input, false); }
+function validateSnapshot(input, requireBlobs) {
   must(input && typeof input === 'object', '备份资料格式无效。');
   for (const name of BACKUP_STORES) uniqueRows(input[name], name);
   const receipts = input.receipts.map(row => {
@@ -58,8 +62,8 @@ export function validateBackupSnapshot(input) {
   const files = input.files.map(row => {
     const meta = fileRowInfo(row);
     must(same(owners.get(row.id), meta), '备份中的附件与收货记录不匹配。');
-    must(row.blob instanceof Blob && row.blob.size === row.size_bytes && row.blob.type === row.mime_type, '备份中的真实附件内容缺失或类型不一致。');
-    return { ...meta, blob:row.blob };
+    if(requireBlobs) must(row.blob instanceof Blob && row.blob.size === row.size_bytes && row.blob.type === row.mime_type, '备份中的真实附件内容缺失或类型不一致。');
+    return requireBlobs ? { ...meta, blob:row.blob } : meta;
   });
   must(owners.size === files.length, '备份中的收货附件不完整。');
   return { receipts, files, deliveries, plates };
@@ -151,5 +155,5 @@ export async function prepareRestore(current, source, progress = () => {}) {
     else { must(!deliveryNumbers.has(row.number_key), '备份中的送货单编号已被其他记录使用，未恢复任何资料。'); add('deliveries',row); deliveryNumbers.add(row.number_key); }
   }
   validateBackupSnapshot(result);
-  return { expected:backupState(before), result, added, skipped };
+  return { expected:backupState(before), result, added, skipped, ...(Number.isSafeInteger(current.cloud_revision)?{cloud_revision:current.cloud_revision}:{}) };
 }

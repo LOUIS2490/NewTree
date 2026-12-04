@@ -3,7 +3,8 @@ export const FILE_LIMIT = 10 * 1024 * 1024;
 export const FILE_KINDS = ['photo', 'general', 'guia', 'factura'];
 export const DOCUMENT_TYPES = { pdf:'application/pdf', doc:'application/msword', docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls:'application/vnd.ms-excel', xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', csv:'text/csv' };
 export const IMAGE_TYPES = { jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp' };
-export function must(condition, message) { if (!condition) throw new Error(message); }
+export class ValidationError extends Error {}
+export function must(condition, message) { if (!condition) throw new ValidationError(message); }
 export function textValue(value, label, max = 500, required = false) {
   must(typeof value === 'string', `${label}格式无效。`);
   const result = value.trim();

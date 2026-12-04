@@ -15,6 +15,7 @@ test('three-panel controller saves actual attachments, edits records, adds finan
   }
   const node=id=>{if(!nodes.has(id))nodes.set(id,{id,innerHTML:'',textContent:'',value:'',dataset:{},type:'text',open:false,events:new Map(),setAttribute(){},classList:{add(){},remove(){}},closest(){return null;},matches(){return false;},showModal(){this.open=true;},close(){const wasOpen=this.open;this.open=false;if(wasOpen)this.events.get('close')?.({});},addEventListener(type,fn){this.events.set(type,fn);}});return nodes.get(id);};
   const doc={getElementById:node,addEventListener:(k,v)=>handlers.set(k,v),querySelectorAll:selector=>selector==='[data-delivery-store]:checked'?selectedStores.map(value=>({value:String(value)})):[],body:{appendChild(){}},createElement:()=>({remove(){},click(){downloads.push({href:this.href,download:this.download});}})};
+  doc.querySelector=()=>null;
   Object.assign(globalThis,{document:doc,window:{confirm:()=>{confirmCount++;return allowDiscard;},addEventListener:(type,handler)=>windowHandlers.set(type,handler)},indexedDB:{open(){const r={result:db};queueMicrotask(()=>r.onsuccess());return r;}},FormData:class{constructor(form){this.values=form.values;}get(k){return this.values[k]??null;}},BroadcastChannel:class{constructor(){localChannel=this;}postMessage(){}},IntersectionObserver:undefined,setTimeout:()=>0,clearTimeout(){}});
   const turn=()=>new Promise(resolve=>setImmediate(resolve));
   const click=async(action,data={})=>{await handlers.get('click')({target:{closest:()=>({dataset:{action,...data}})}});await turn();};

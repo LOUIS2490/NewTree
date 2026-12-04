@@ -3,13 +3,13 @@ import { fileURLToPath } from 'node:url';
 import { Script } from 'node:vm';
 const root = new URL('./', import.meta.url);
 await mkdir(new URL('dist/vendor/', root), { recursive: true });
-for (const legacy of ['app.mjs','domain.mjs','demo.mjs']) await unlink(new URL(`dist/${legacy}`,root)).catch(error=>{if(error.code!=='ENOENT')throw error;});
-for (const name of ['index.html', 'styles.css', 'offline.css', 'model.mjs', 'backup.mjs', 'storage.mjs', 'workspace.mjs', 'qr-scanner.mjs', 'vendor/jsQR.js', 'vendor/LICENSE-jsQR.txt']) await copyFile(new URL(name, root), new URL(`dist/${name}`, root));
+for (const legacy of ['app.mjs','domain.mjs','demo.mjs','server/index.js','.openai/hosting.json']) await unlink(new URL(`dist/${legacy}`,root)).catch(error=>{if(error.code!=='ENOENT')throw error;});
+for (const name of ['index.html', 'styles.css', 'offline.css', 'model.mjs', 'backup.mjs', 'storage.mjs', 'remote-repository.mjs', 'workspace.mjs', 'qr-scanner.mjs', 'vendor/jsQR.js', 'vendor/LICENSE-jsQR.txt']) await copyFile(new URL(name, root), new URL(`dist/${name}`, root));
 const html = await readFile(new URL('index.html', root), 'utf8');
 const css = await readFile(new URL('styles.css', root), 'utf8');
 const offlineCss = await readFile(new URL('offline.css', root), 'utf8');
 let script = '';
-for (const name of ['model.mjs', 'backup.mjs', 'storage.mjs', 'qr-scanner.mjs', 'workspace.mjs']) {
+for (const name of ['model.mjs', 'backup.mjs', 'storage.mjs', 'remote-repository.mjs', 'qr-scanner.mjs', 'workspace.mjs']) {
   script += (await readFile(new URL(name, root), 'utf8')).replace(/^import .*?;\r?\n/gm, '').replace(/^export (?=(?:const|function|class|async function)\b)/gm, '') + '\n';
 }
 new Script(script, { filename: 'NewTree-standalone.js' });

@@ -1,5 +1,6 @@
 import { STORES, FILE_KINDS, storeLabel, money, prepareFileBatch, barcodeItem, suggestedDeliveryNumber, receiptTotals } from './model.mjs';
 import { openLocalDatabase } from './storage.mjs';
+import { RemoteRepository } from './remote-repository.mjs';
 import { isPhoneDevice, MobileQrScanner } from './qr-scanner.mjs';
 import { createBackup, readBackup, prepareRestore, backupDownloadName } from './backup.mjs';
 
@@ -14,6 +15,10 @@ let receiptDraft = {}, receiptFiles = [], editing = null, receiptDirty = false;
 let deliveryDraft = {}, deliveryItems = [], deliveryDirty = false, manualNumber = false;
 let filters = { supplier:'', store:'' }, modalRevision = null, channel, imageObserver, plateDirty=false, imagePreviewURL=null, activeImageId=null, previewSequence=0;
 const imageURLs = new Map();
+const cloudMode=document.querySelector('meta[name="newtree-storage"]')?.content==='cloud';
+let syncStatus='connecting',syncTimer,polling=false,seenRevision=null,notifiedRevision=null;
+function syncLabel(){return {connecting:'正在连接',uploading:'正在上传附件',saving:'正在保存',online:'云端同步',offline:'网络未连接',expired:'访问已失效',error:'同步待重试'}[syncStatus]||'云端同步';}
+function syncStatusChanged(value){syncStatus=value;const badge=document.getElementById('storageBadge');if(badge){badge.textContent=cloudMode?syncLabel():'本机保存';badge.dataset.status=value;}}
 let qrReader;
 let backupPlan = null;
 function scanDeliveryQr() {
@@ -36,14 +41,24 @@ function toast(message) { clearTimeout(toastTimer); el('toast').textContent=mess
 function setBusy(value) { isBusy=value; document.querySelectorAll('button,input,select,textarea').forEach(node=>{node.disabled=value;}); el('app').setAttribute('aria-busy',String(value)); if(!value&&el('restoreBackup'))el('restoreBackup').disabled=!backupPlan; }
 function releaseImages() { for(const url of imageURLs.values()) URL.revokeObjectURL(url); imageURLs.clear(); }
 async function refresh() {
-  [records,deliveries,plates]=await Promise.all(['receipts','deliveries','plates'].map(name=>repository.read(name)));
+  [records,deliveries,plates]=repository.readWorkspace?await repository.readWorkspace():await Promise.all(['receipts','deliveries','plates'].map(name=>repository.read(name)));
+  if(repository.cloud)seenRevision=repository.cache?.cloud_revision??seenRevision;
   records.sort((a,b)=>b.created_at.localeCompare(a.created_at)); deliveries.sort((a,b)=>b.created_at.localeCompare(a.created_at)); plates.sort((a,b)=>a.plate_number.localeCompare(b.plate_number));
 }
 function changed() { channel?.postMessage({changed:true}); }
 function backupsDialog() {
   if(!repository)return;
   backupPlan=null;
-  showDialog('备份与恢复',`<section class="backup-section"><h3>保存整套备份</h3><p>包含已保存的收货记录、全部照片与文档、送货单和车牌。未保存的表单不在备份内。</p><button class="button secondary" type="button" data-action="export-backup">下载整套备份</button><p class="hint">下载后请在浏览器的下载列表确认文件已保存。备份含原始业务资料与附件。</p></section><section class="backup-section"><h3>从备份恢复</h3><label class="backup-file-label" for="backupInput">选择 NewTree 备份文件</label><input id="backupInput" type="file" accept=".ntbackup,application/octet-stream" data-backup-file><p class="hint">最多 512 MB。先校验并预览，点击恢复后才写入。已有相同资料会跳过；有冲突则整份停止，不覆盖现有资料。</p><div id="backupPreview" aria-live="polite"></div></section><p id="backupStatus" class="hint" role="status" aria-live="polite"></p><p id="backupError" class="form-error" role="alert"></p>`,`<button type="button" class="button primary" id="restoreBackup" data-action="restore-backup" disabled>恢复这份备份</button>`);
+  showDialog('备份与恢复',`${cloudMode?'<section class="backup-section"><h3>迁移此浏览器旧资料</h3><p>先下载更新前保存在这个网址、这个浏览器里的旧资料，再在下方选择备份恢复到服务器。原资料继续保留。</p><button class="button secondary" type="button" data-action="export-local-backup">下载此浏览器旧备份</button></section>':''}<section class="backup-section"><h3>保存整套备份</h3><p>包含已保存的收货记录、全部照片与文档、送货单和车牌。未保存的表单不在备份内。</p><button class="button secondary" type="button" data-action="export-backup">下载整套备份</button><p class="hint">下载后请在浏览器的下载列表确认文件已保存。备份含原始业务资料与附件。</p></section><section class="backup-section"><h3>从备份恢复</h3><label class="backup-file-label" for="backupInput">选择 NewTree 备份文件</label><input id="backupInput" type="file" accept=".ntbackup,application/octet-stream" data-backup-file><p class="hint">最多 512 MB。先校验并预览，点击恢复后才写入。已有相同资料会跳过；有冲突则整份停止，不覆盖现有资料。${cloudMode?'恢复会写入服务器并同步到其他设备；旧浏览器资料可先导出备份，再在这里导入。':''}</p><div id="backupPreview" aria-live="polite"></div></section><p id="backupStatus" class="hint" role="status" aria-live="polite"></p><p id="backupError" class="form-error" role="alert"></p>`,`<button type="button" class="button primary" id="restoreBackup" data-action="restore-backup" disabled>恢复这份备份</button>`);
+}
+async function exportLocalBackup(){
+  if(!cloudMode)return;let local;
+  el('backupError').textContent='';setBusy(true);backupProgress('正在读取此浏览器的旧资料…');
+  try{local=await openLocalDatabase();const saved=await local.snapshot();if(!Object.values(saved).some(rows=>rows.length))throw new Error('当前浏览器在这个网址没有旧本机资料。请到原浏览器或原文件位置导出备份。');
+    const blob=await createBackup(saved,backupProgress),url=URL.createObjectURL(blob),anchor=document.createElement('a');
+    anchor.href=url;anchor.download=backupDownloadName().replace('NewTree-backup-','NewTree-local-backup-');document.body.appendChild(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
+    backupProgress('旧资料备份已生成。请确认下载完成，再在下方选择这份文件恢复到服务器。旧资料没有删除。');
+  }catch(error){el('backupError').textContent=error.message;}finally{local?.close();setBusy(false);}
 }
 function backupProgress(message) { if(el('backupStatus'))el('backupStatus').textContent=message; }
 async function exportBackup() {
@@ -89,13 +104,13 @@ async function finishSave(message) {
 }
 function render() {
   releaseImages();
-  el('app').innerHTML=`<main class="wrap"><header class="topbar"><div class="topbar-main"><div class="brand"><div class="brand-mark">N</div><div><p>业务管理平台</p><h1>NEWTREE</h1></div></div><span class="local-badge">本机保存</span></div><div class="nav-row"><nav class="page-nav" aria-label="主要功能">${Object.entries(pageNames).map(([id,label])=>`<button class="button page-link ${page===id?'active':''}" data-action="navigate" data-page="${id}" ${page===id?'aria-current="page"':''}>${label}</button>`).join('')}</nav></div></header><div class="workspace-context"><div class="workspace-context-title"><span>当前工作区</span><strong>${pageNames[page]}</strong></div><p>${page==='receiving'?'直接填写供应商、门店与实际到货资料。':page==='orders'?'集中查看收货记录、金额和附件。':'记录这一车货的送往门店、批次条码与箱数。'}</p></div>${fatal?`<div class="notice offline-error" role="alert">${html(fatal)}<p>资料尚未保存。请使用 Chrome／Edge 的普通窗口，或双击 start.bat 后打开本机地址。</p></div>`:page==='receiving'?receivingPage():page==='orders'?ordersPage():deliveryPage()}<footer class="local-footer">资料、照片与文档仅保存在当前浏览器，请固定使用同一浏览器与打开地址。<span class="footer-tools">${repository?'<button type="button" class="view backup-link" data-action="backups">备份与恢复</button>':''}<span>NEWTREE · 三面板版</span></span></footer></main>`;
+  el('app').innerHTML=`<main class="wrap"><header class="topbar"><div class="topbar-main"><div class="brand"><div class="brand-mark">N</div><div><p>业务管理平台</p><h1>NEWTREE</h1></div></div><span class="local-badge" id="storageBadge" data-status="${cloudMode?syncStatus:'local'}" aria-live="polite">${cloudMode?syncLabel():'本机保存'}</span></div><div class="nav-row"><nav class="page-nav" aria-label="主要功能">${Object.entries(pageNames).map(([id,label])=>`<button class="button page-link ${page===id?'active':''}" data-action="navigate" data-page="${id}" ${page===id?'aria-current="page"':''}>${label}</button>`).join('')}</nav></div></header><div class="workspace-context"><div class="workspace-context-title"><span>当前工作区</span><strong>${pageNames[page]}</strong></div><p>${page==='receiving'?'直接填写供应商、门店与实际到货资料。':page==='orders'?'集中查看收货记录、金额和附件。':'记录这一车货的送往门店、批次条码与箱数。'}</p></div>${fatal?`<div class="notice offline-error" role="alert">${html(fatal)}<p>${cloudMode?'请检查网络并重新打开网址；使用同一个 ChatGPT 账号查看同步资料。':'资料尚未保存。请使用 Chrome／Edge 的普通窗口，或双击 start.bat 后打开本机地址。'}</p></div>`:page==='receiving'?receivingPage():page==='orders'?ordersPage():deliveryPage()}<footer class="local-footer">${cloudMode?'资料与附件保存到服务器。手机和电脑请使用同一网址、同一 ChatGPT 账号；保存时需要联网。':'资料、照片与文档仅保存在当前浏览器，请固定使用同一浏览器与打开地址。'}<span class="footer-tools">${repository?'<button type="button" class="view backup-link" data-action="backups">备份与恢复</button>':''}<span>NEWTREE · 三面板版</span></span></footer></main>`;
   hydrateImages();
 }
 function stats(rows) { const t=receiptTotals(rows);return `<div class="stats">${[['收货记录',`${t.count} 笔`],['到货箱数',`${t.boxes} 箱`],['到货板数',`${t.pallets} 板`],['Guía 合计',money(t.guia)],['Factura 合计',money(t.factura)]].map(([label,value])=>`<div class="card stat"><span class="stat-label">${label}</span><span class="stat-value">${value}</span></div>`).join('')}</div>`; }
 function uploadField(kind) {
   const photo=kind==='photo';
-  return `<div class="field wide"><label for="${photo?'photosInput':'documentsInput'}">${kinds[kind]} <span class="optional">可留空</span></label><input id="${photo?'photosInput':'documentsInput'}" type="file" data-receipt-upload="${kind}" accept="${photo?'image/jpeg,image/png,image/webp':'.pdf,.doc,.docx,.xls,.xlsx,.csv'}" multiple ${photo?'capture="environment"':''}><p class="hint">${photo?'最多 6 张 JPG、PNG、WEBP 图片':'最多 6 份 PDF、Word、Excel 或 CSV 文档'}，每份最多 10 MB，保存到此浏览器。</p><div id="${photo?'photoPreview':'documentPreview'}" class="${photo?'photos':'documents'}">${draftFiles(kind)}</div></div>`;
+  return `<div class="field wide"><label for="${photo?'photosInput':'documentsInput'}">${kinds[kind]} <span class="optional">可留空</span></label><input id="${photo?'photosInput':'documentsInput'}" type="file" data-receipt-upload="${kind}" accept="${photo?'image/jpeg,image/png,image/webp':'.pdf,.doc,.docx,.xls,.xlsx,.csv'}" multiple ${photo?'capture="environment"':''}><p class="hint">${photo?'最多 6 张 JPG、PNG、WEBP 图片':'最多 6 份 PDF、Word、Excel 或 CSV 文档'}，每份最多 10 MB，${cloudMode?'保存时上传到服务器':'保存到此浏览器'}。</p><div id="${photo?'photoPreview':'documentPreview'}" class="${photo?'photos':'documents'}">${draftFiles(kind)}</div></div>`;
 }
 function draftFiles(kind) {
   return receiptFiles.filter(f=>f.meta.kind===kind).map(f=>kind==='photo'?`<div class="photo"><img data-file-image="${html(f.meta.id)}" alt="${html(f.meta.original_name)}"><button type="button" class="remove-photo" data-action="remove-file" data-id="${html(f.meta.id)}" aria-label="移除 ${html(f.meta.original_name)}">×</button></div>`:`<div class="document-item"><span class="document-badge">${html(f.meta.original_name.split('.').pop().toUpperCase())}</span><span class="document-name">${html(f.meta.original_name)}<small>${fileSize(f.meta.size_bytes)} · ${f.blob?'待保存':'已保存'}</small></span><button type="button" class="view" data-action="remove-file" data-id="${html(f.meta.id)}">移除</button></div>`).join('');
@@ -201,7 +216,7 @@ document.addEventListener('change',async event=>{
     if(node.dataset.receiptUpload){await stageFiles(node.files,node.dataset.receiptUpload);node.value='';}
     if(node.dataset.financialUpload){
       const selected=[...node.files];if(!selected.length)return;if(isBusy)throw new Error('正在保存资料，请完成后重新选择附件。');setBusy(true);
-      try{const kind=node.dataset.financialUpload,r=await repository.read('receipts',node.dataset.owner);if(!r)throw new Error('记录已删除，请刷新后重试。');const {added}=prepareFileBatch(selected,kind,r.files.map(meta=>({meta})));const files=[...r.files,...added.map(a=>a.meta)];const saved=await repository.saveReceipt({...r,files},r.revision,added.map(a=>({id:a.meta.id,blob:a.blob})));records=records.map(old=>old.id===saved.id?saved:old);await finishSave('附件已保存到此浏览器。');}finally{setBusy(false);}
+      try{const kind=node.dataset.financialUpload,r=await repository.read('receipts',node.dataset.owner);if(!r)throw new Error('记录已删除，请刷新后重试。');const {added}=prepareFileBatch(selected,kind,r.files.map(meta=>({meta})));const files=[...r.files,...added.map(a=>a.meta)];const saved=await repository.saveReceipt({...r,files},r.revision,added.map(a=>({id:a.meta.id,blob:a.blob})));records=records.map(old=>old.id===saved.id?saved:old);await finishSave(cloudMode?'附件已上传并保存到服务器。':'附件已保存到此浏览器。');}finally{setBusy(false);}
     }
     if(node.id==='filterStore'){filters.store=node.value;refreshOrderView();}
     if(node.matches('[data-delivery-store]')){
@@ -240,6 +255,7 @@ document.addEventListener('click',async event=>{
     if(action==='plates')platesDialog();
     if(action==='backups')backupsDialog();
     if(action==='export-backup')await exportBackup();
+    if(action==='export-local-backup')await exportLocalBackup();
     if(action==='restore-backup')await restoreSelectedBackup();
     if(action==='scan-qr')scanDeliveryQr();
     if(action==='add-barcode'){
@@ -259,13 +275,13 @@ document.addEventListener('submit',async event=>{
   try{
     if(form.id==='receiptForm'){
       const saved=await repository.saveReceipt({id:editing?.id,supplier_name:value('supplier'),store_number:value('store'),boxes:value('boxes'),pallets:value('pallets'),guia_amount:value('guia'),factura_amount:value('factura'),notes:value('notes'),files:receiptFiles.map(f=>f.meta)},editing?.revision??null,receiptFiles.filter(f=>f.blob).map(f=>({id:f.meta.id,blob:f.blob})));
-      records=[saved,...records.filter(r=>r.id!==saved.id)];resetReceipt();await finishSave('收货资料和附件已保存到此浏览器。');
+      records=[saved,...records.filter(r=>r.id!==saved.id)];resetReceipt();await finishSave(cloudMode?'收货资料和附件已保存到服务器。':'收货资料和附件已保存到此浏览器。');
     }
     if(form.id==='plateForm'){const saved=await repository.savePlate(value('vehiclePlateInput'));plates=[...plates,saved].sort((a,b)=>a.plate_number.localeCompare(b.plate_number));let refreshed=true;try{await refresh();}catch{refreshed=false;}platesDialog();const select=el('deliveryPlate');if(select)select.innerHTML='<option value="">请选择车牌</option>'+plates.map(p=>`<option value="${p.id}" ${p.id===deliveryDraft.deliveryPlate?'selected':''}>${html(p.plate_number)}</option>`).join('');changed();toast(refreshed?'车牌已添加。':'车牌已保存，列表暂时无法刷新，请重新打开页面。');}
     if(form.id==='deliveryForm'){
       const plate=plates.find(p=>p.id===value('deliveryPlate'));
       const saved=await repository.saveDelivery({delivery_number:value('deliveryOrderId'),driver_name:value('deliveryDriver'),vehicle_plate_id:value('deliveryPlate'),vehicle_plate:plate?.plate_number??'',stores:checkedStores(),items:deliveryItems,notes:value('deliveryNotes')});
-      deliveries=[saved,...deliveries];deliveryDraft={};deliveryItems=[];deliveryDirty=false;manualNumber=false;await finishSave('送货单已保存到此浏览器。');
+      deliveries=[saved,...deliveries];deliveryDraft={};deliveryItems=[];deliveryDirty=false;manualNumber=false;await finishSave(cloudMode?'送货单已保存到服务器。':'送货单已保存到此浏览器。');
     }
   }catch(error){errorNode.textContent=error.message;}finally{setBusy(false);}
 });
@@ -273,18 +289,28 @@ document.addEventListener('keydown',event=>{if(event.key!=='Enter'||event.isComp
 el('modal').addEventListener('cancel',event=>{event.preventDefault();closeDialog();});
 el('imageDialog').addEventListener('close',()=>{previewSequence++;if(imagePreviewURL)URL.revokeObjectURL(imagePreviewURL);imagePreviewURL=null;activeImageId=null;});
 window.addEventListener('beforeunload',event=>{if(receiptDirty||deliveryDirty||plateDirty||isBusy){event.preventDefault();event.returnValue='';}});
-window.addEventListener('pagehide',()=>{qrReader?.close();previewSequence++;releaseImages();if(imagePreviewURL)URL.revokeObjectURL(imagePreviewURL);imagePreviewURL=null;});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)qrReader?.pause();});
-window.addEventListener('pageshow',event=>{if(!event.persisted)return;hydrateImages();if(el('imageDialog').open&&activeImageId)void fileAction(activeImageId,true).catch(error=>toast(error.message));});
-if(channel)channel.onmessage=async()=>{
+window.addEventListener('pagehide',()=>{clearInterval(syncTimer);qrReader?.close();previewSequence++;releaseImages();if(imagePreviewURL)URL.revokeObjectURL(imagePreviewURL);imagePreviewURL=null;});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)qrReader?.pause();else void pollCloud();});
+window.addEventListener('pageshow',event=>{if(!event.persisted)return;if(cloudMode){syncTimer=setInterval(()=>void pollCloud(),10000);void pollCloud();}hydrateImages();if(el('imageDialog').open&&activeImageId)void fileAction(activeImageId,true).catch(error=>toast(error.message));});
+async function externalChange(){
   try{
     if(receiptDirty||deliveryDirty||plateDirty||isBusy){toast('另一页面更新了资料，请保存前重新核对；旧版本记录会被拦截。');return;}
-    const detailId=el('modal').open?modalRevision?.id:null;await refresh();
+    const detailId=el('modal').open?modalRevision?.id:null;await refresh();fatal='';
     if(receiptDirty||deliveryDirty||plateDirty||isBusy){toast('另一页面的资料已更新，当前未保存内容已保留；保存前请重新核对。');return;}
     if(editing){const current=records.find(r=>r.id===editing.id);if(current)restoreReceiptEditor(current);else{resetReceipt();toast('当前编辑的记录已在另一页面删除。');}}
     render();
     if(detailId&&el('modal').open&&modalRevision?.id===detailId){if(records.some(r=>r.id===detailId))detail(detailId);else{closeDialog();toast('这笔记录已在另一页面删除。');}}
   }catch(error){toast(error.message);}
 };
-async function boot(){try{repository=await openLocalDatabase();await refresh();}catch(error){fatal=error.message;}render();}
+if(channel)channel.onmessage=externalChange;
+async function pollCloud(){
+  if(!cloudMode||!repository||document.hidden||polling||isBusy)return;
+  polling=true;
+  try{const revision=await repository.version();if(revision!==seenRevision){
+    if(receiptDirty||deliveryDirty||plateDirty||el('modal').open||el('qrDialog').open){if(notifiedRevision!==revision){notifiedRevision=revision;toast('其他设备更新了资料，当前填写内容已保留；保存前请重新核对。');}}
+    else await externalChange();
+  }}catch{}finally{polling=false;}
+}
+window.addEventListener('online',()=>void pollCloud());
+async function boot(){try{repository=cloudMode?new RemoteRepository(undefined,syncStatusChanged):await openLocalDatabase();await refresh();}catch(error){fatal=error.message;}render();if(cloudMode&&repository){syncTimer=setInterval(()=>void pollCloud(),10000);}}
 void boot();
