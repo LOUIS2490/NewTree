@@ -1,4 +1,24 @@
-# v0.3.8 验证记录
+# Chrome 主验收与手机反馈
+
+本轮按用户反馈，以 Chrome 为主要验收浏览器。用户已反馈手机「已试用，暂时正常」，并说明日常主要使用 Chrome；机型和浏览器版本未逐项登记。
+
+[自动验收记录](https://github.com/LOUIS2490/NewTree/actions/runs/47253570577)，被测提交：`d36f8c2e2963b29bdca10671c8962823c0ee9f6a`。
+
+| 验收项 | 结果 |
+| --- | --- |
+| Node 规则、存储与备份检查 | 41 项通过 |
+| Windows Chromium | 33 组业务、9 组扫码、24 组备份，共 66 组通过 |
+| Linux Chromium | 33 组业务、9 组扫码、24 组备份，共 66 组通过 |
+| 既有布局检查 | 14 组通过，另有 1 组原样式参照图 |
+| 用户手机试用 | 用户反馈暂时正常，作为基础试用反馈记录 |
+
+自动化使用 Chromium 和隔离的测试资料，未使用日常浏览器资料或操作线上真实单据。本轮只修改测试配置与记录，线上业务代码仍为 v0.3.8。发布包中的 11 个文件与当前业务源码一致，站点仍为版本 1、仅所有者可访问。
+
+补充 WebKit 检查不计入上述通过数：其 22 组业务流程和 4 组二维码图片检查已完成，备份下载环节未结束，最终因整体时限取消，见[补充检查记录](https://github.com/LOUIS2490/NewTree/actions/runs/47250001847)。按用户主要使用 Chrome 的范围，将其移为[手动补充检查](.github/workflows/webkit.yml)，并为备份下载等待设置 20 秒上限，避免无限等待。没有把未完成的检查记为通过。
+
+下一阶段是少量真实业务核对，步骤见 [TRIAL-ACCEPTANCE.md](TRIAL-ACCEPTANCE.md)。不据此宣称所有机型、浏览器版本和实际业务组合均已验证。
+
+## v0.3.8 验证记录
 
 代码提交 [40a00f13d2079b4b63f4ecf61abc055847729536](https://github.com/LOUIS2490/NewTree/commit/40a00f13d2079b4b63f4ecf61abc055847729536) 的 [GitHub Actions 验收](https://github.com/LOUIS2490/NewTree/actions/runs/46996755404)全部成功。
 

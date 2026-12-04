@@ -12,6 +12,8 @@
 
 ## 网页试用
 
+主要使用浏览器按你的反馈为 Chrome，手机基础试用反馈暂时正常。本轮 41 项 Node 与 Windows／Linux 132 组浏览器检查通过，下一轮用少量真实资料核对一笔收货和一趟送货，见 [TRIAL-ACCEPTANCE.md](TRIAL-ACCEPTANCE.md)。
+
 [打开 NewTree 网页试用版](https://newtree-operations-louis2490.lcm2004924.chatgpt.site)。目前仅你当前的 ChatGPT 账号可访问。发布的业务代码为 v0.3.8；手机直接用浏览器打开 HTTPS 地址即可开始实机验收。
 
 首次打开新网址不会自动出现旧文件位置的资料；在离线版下载 .ntbackup，再到新网址恢复。手机、电脑仍各自保存资料，尚未增加云端同步。迁移步骤、手机验收和发布验证边界见 [WEB-TRIAL.md](WEB-TRIAL.md)。
