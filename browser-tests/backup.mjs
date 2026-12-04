@@ -1,4 +1,4 @@
-import { chromium, devices } from 'playwright';
+import { chromium, webkit, devices } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
@@ -10,7 +10,8 @@ import { readBackup, backupState } from '../backup.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url)),output=path.join(root,'browser-results'),origin='http://127.0.0.1:4191/';
 await mkdir(output,{recursive:true});
-const report={platform:process.platform,browser:'Chromium',scenarios:[]};
+const webkitMode=process.argv.includes('--webkit'),browserEngine=webkitMode?webkit:chromium;
+const report={platform:process.platform,browser:webkitMode?'WebKit':'Chromium',scenarios:[]};
 const server=spawn(process.execPath,['server.mjs'],{cwd:root,env:{...process.env,PORT:'4191'},stdio:'pipe',windowsHide:true});
 let browser;
 async function serialise(data){return {...data,files:await Promise.all(data.files.map(async({blob,...meta})=>({...meta,bytes:[...new Uint8Array(await blob.arrayBuffer())]})))};}
@@ -33,8 +34,8 @@ async function message(page,needle){await page.waitForFunction(needle=>document.
 function marked(scenario,title){scenario.checks.push(title);console.log('BACKUP PASS: '+scenario.name+' / '+title);}
 try{
   for(let count=0;;count++){try{if((await fetch(origin)).ok)break;}catch{}if(count>100)throw new Error('Backup server unavailable');await new Promise(resolve=>setTimeout(resolve,100));}
-  browser=await chromium.launch({headless:true});
-  for(const mode of [{name:'desktop-http',options:{viewport:{width:1440,height:900}}},{name:'phone-http',options:devices['iPhone 13']},{name:'offline-file',options:{viewport:{width:390,height:844}},file:true}]){
+  browser=await browserEngine.launch({headless:true});
+  for(const mode of [{name:'desktop-http',options:{viewport:{width:1440,height:900}}},{name:'phone-http',options:devices['iPhone 13']},{name:'offline-file',options:{viewport:{width:390,height:844}},file:true}].filter(mode=>!webkitMode||!mode.file)){
     const scenario={name:mode.name,checks:[],pageErrors:[],externalRequests:[]};report.scenarios.push(scenario);
     const appUrl=mode.file?pathToFileURL(path.join(root,'NewTree.html')).href:origin;
     const newContext=async()=>{const context=await browser.newContext({...mode.options,acceptDownloads:true});if(mode.file)await context.setOffline(true);context.on('page',page=>{page.on('pageerror',error=>scenario.pageErrors.push(error.message));page.on('request',request=>{if(/^https?:/.test(request.url())&&!request.url().startsWith(origin))scenario.externalRequests.push(request.url());});});return context;};

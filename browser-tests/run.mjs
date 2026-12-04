@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, writeFile, copyFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
@@ -7,13 +7,15 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const webkitMode = process.argv.includes('--webkit');
+const browserEngine = webkitMode ? webkit : chromium;
 const resultsDir = path.join(root, 'browser-results');
 await mkdir(resultsDir, { recursive: true });
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQzA78DwADKwHN5t/W6gAAAABJRU5ErkJggg==', 'base64');
 const csv = Buffer.from('barcode,store,boxes\nCHECK-A,3,8\n', 'utf8');
 const replacementCsv = Buffer.from('barcode,store,boxes\nCHECK-A,3,14\n', 'utf8');
 const supplier = '浏览器验收供应商 <测试> ' + '长名称布局核对'.repeat(12);
-const report = { browser: 'Chromium', platform: process.platform, scenarios: [] };
+const report = { browser: webkitMode ? 'WebKit' : 'Chromium', platform: process.platform, scenarios: [] };
 const server = spawn(process.execPath, ['server.mjs'], { cwd: root, env: { ...process.env, PORT: '4173' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 let serverLog = '';
 server.stdout.on('data', data => { serverLog += data; }); server.stderr.on('data', data => { serverLog += data; });
@@ -81,7 +83,7 @@ async function scenario(mode) {
   const profile = await mkdtemp(path.join(tmpdir(), 'newtree-browser-check-'));
   const filesRoot = mode.file ? await mkdtemp(path.join(tmpdir(), 'newtree 离线 网页-')) : root;
   if (mode.file) for (const name of ['NewTree.html', 'Browser-check.html']) await copyFile(path.join(root, name), path.join(filesRoot, name));
-  const launch = () => chromium.launchPersistentContext(profile, { headless: true, viewport: mode.viewport, acceptDownloads: true, locale: 'zh-CN', timezoneId: 'America/Santiago', deviceScaleFactor: 1 });
+  const launch = () => browserEngine.launchPersistentContext(profile, { headless: true, viewport: mode.viewport, acceptDownloads: true, locale: 'zh-CN', timezoneId: 'America/Santiago', deviceScaleFactor: 1 });
   let context, page;
   const appUrl = mode.file ? pathToFileURL(path.join(filesRoot, 'NewTree.html')).href : 'http://127.0.0.1:4173/';
   const surface = mode.viewport.width <= 700 ? '#orderCards' : '.desktop-orders';
@@ -264,7 +266,7 @@ try {
     { name: 'desktop-http', viewport: { width: 1440, height: 1000 } },
     { name: 'mobile-http', viewport: { width: 390, height: 844 } },
     { name: 'desktop-file-offline', file: true, viewport: { width: 1280, height: 900 } }
-  ]) await scenario(mode);
+  ].filter(mode => !webkitMode || !mode.file)) await scenario(mode);
   if (report.scenarios.some(item => item.status !== 'passed')) process.exitCode = 1;
 } catch (error) { report.failure = error.stack; console.error(error); process.exitCode = 1; }
 finally { server.kill(); await writeFile(path.join(resultsDir, 'report.json'), JSON.stringify(report, null, 2)); }

@@ -1,4 +1,4 @@
-import { chromium, devices } from 'playwright';
+import { chromium, webkit, devices } from 'playwright';
 import QRCode from 'qrcode';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile, mkdtemp } from 'node:fs/promises';
@@ -9,17 +9,20 @@ import { tmpdir } from 'node:os';
 
 const root=fileURLToPath(new URL('../',import.meta.url)), output=path.join(root,'browser-results');
 await mkdir(output,{recursive:true});
-const report={platform:process.platform,browser:'Chromium',checks:[],errors:[]};
+const webkitMode=process.argv.includes('--webkit'),browserEngine=webkitMode?webkit:chromium;
+const report={platform:process.platform,browser:webkitMode?'WebKit':'Chromium',checks:[],errors:[],cameraCoverage:webkitMode?'Image recognition only; real iOS camera permission requires device verification.':'Real getUserMedia using Chromium virtual video source.'};
 const server=spawn(process.execPath,['server.mjs'],{cwd:root,env:{...process.env,PORT:'4187'},stdio:'pipe',windowsHide:true});
 const origin='http://127.0.0.1:4187/';
 const payload='BATCH-QR-001', png=await QRCode.toBuffer(payload,{width:480,margin:4,errorCorrectionLevel:'M'});
 const invalid=await QRCode.toBuffer('X'.repeat(101),{width:600,margin:4});
-const blank=await QRCode.toBuffer('NOT-USED',{width:480});
-const capture=path.join(await mkdtemp(path.join(tmpdir(),'newtree-qr-')),'camera.y4m');
+let capture;
+if(!webkitMode){
+capture=path.join(await mkdtemp(path.join(tmpdir(),'newtree-qr-')),'camera.y4m');
 const qr=QRCode.create(payload,{errorCorrectionLevel:'M'}), w=640,h=480, scale=8,size=qr.modules.size;
 const frame=Buffer.alloc(w*h*3/2,128);frame.fill(235,0,w*h);
 for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(qr.modules.get(y,x))for(let dy=0;dy<scale;dy++)frame.fill(16,Math.floor((h-size*scale)/2+y*scale+dy)*w+Math.floor((w-size*scale)/2+x*scale),Math.floor((h-size*scale)/2+y*scale+dy)*w+Math.floor((w-size*scale)/2+x*scale)+scale);
 await writeFile(capture,Buffer.concat([Buffer.from(`YUV4MPEG2 W${w} H${h} F10:1 Ip A1:1 C420mpeg2\n`),...Array.from({length:20},()=>Buffer.concat([Buffer.from('FRAME\n'),frame]))]));
+}
 let browser;
 const check=name=>{report.checks.push(name);console.log('QR PASS: '+name);};
 async function ready(page,url=origin){await page.goto(url);await page.locator('[data-page="delivery"]').click();await page.locator('#deliveryBarcode').waitFor();}
@@ -28,12 +31,12 @@ async function upload(page,buffer){await page.locator('#qrPhotoInput').setInputF
 async function denied(context){await context.addInitScript(()=>{Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:()=>Promise.reject(new DOMException('denied','NotAllowedError'))}});});}
 try {
   for(let count=0;;count++){try{if((await fetch(origin)).ok)break;}catch{}if(count>100)throw new Error('QR server unavailable');await new Promise(resolve=>setTimeout(resolve,100));}
-  browser=await chromium.launch({headless:true,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream',`--use-file-for-fake-video-capture=${capture}`]});
+  browser=await browserEngine.launch({headless:true,...(!webkitMode?{args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream',`--use-file-for-fake-video-capture=${capture}`]}:{})});
   for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     const context=await browser.newContext({viewport}),page=await context.newPage();await ready(page);
     assert.equal(await page.locator('[data-action="scan-qr"]').count(),0);check('desktop entry absent at '+viewport.width+'px');await context.close();
   }
-  for(const [name,device,file] of [['iPhone',devices['iPhone 13'],false],['Android',devices['Pixel 7'],false],['offline HTML',devices['iPhone 13'],true]]){
+  for(const [name,device,file] of [['iPhone',devices['iPhone 13'],false],['Android',devices['Pixel 7'],false],['offline HTML',devices['iPhone 13'],true]].filter(([name])=>!webkitMode||name==='iPhone')){
     const context=await browser.newContext({...device,defaultBrowserType:undefined});await denied(context);
     if(file)await context.setOffline(true);
     const page=await context.newPage(),requests=[];page.on('pageerror',e=>report.errors.push(e.message));
@@ -63,6 +66,7 @@ try {
     await page.setViewportSize({width:844,height:390});assert.equal(await page.locator('[data-action="scan-qr"]').count(),1);
     assert.deepEqual(requests,[]);check(name+': invalid images/length/size, close/reopen/Escape, landscape and no remote requests');await context.close();
   }
+  if(!webkitMode){
   const cameraContext=await browser.newContext({...devices['Pixel 7']}),cameraPage=await cameraContext.newPage();
   await cameraContext.addInitScript(()=>{window.qrStreams=[];const original=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);navigator.mediaDevices.getUserMedia=async constraints=>{const stream=await original(constraints);window.qrStreams.push(stream);return stream;};});
   await ready(cameraPage);await cameraPage.locator('[data-action="scan-qr"]').click();
@@ -71,6 +75,7 @@ try {
   assert.equal(await cameraPage.evaluate(()=>window.qrStreams.length>0&&window.qrStreams.every(s=>s.getTracks().every(t=>t.readyState==='ended'))),true);
   check('live getUserMedia video + actual jsQR frame decoding; success stops camera tracks');
   await cameraContext.close();
+  }
   assert.deepEqual(report.errors,[]);
 } catch(error){report.failure=error.stack;throw error;}
 finally{await browser?.close();server.kill();await writeFile(path.join(output,'qr-report.json'),JSON.stringify(report,null,2));}
