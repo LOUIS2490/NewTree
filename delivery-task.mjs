@@ -1,4 +1,4 @@
-import { must, textValue, knownStore } from './model.mjs';
+import { must, textValue, knownStore, storeLabel } from './model.mjs';
 
 const taskStatuses=['assigned','in_progress','completed'];
 function taskIdentity(value,label='员工编号'){return textValue(value,label,200,true);}
@@ -56,6 +56,14 @@ export function advanceDeliveryTask(delivery,actor,action,input={},now=new Date(
     must(task.status==='in_progress','请先接受任务；已完成的任务不能再次操作。');
     const index=task.stops.findIndex(stop=>stop.completed_at===null),stop=task.stops[index];must(stop&&Number(input.store_number)===stop.store_number,'请按本单既定顺序完成当前门店。');
     stop.completed_at=now;if(index+1<task.stops.length)task.stops[index+1].started_at=now;else{task.status='completed';task.completed_at=now;}
+  }else if(action==='scan'){
+    must(task.status==='in_progress','请先接受任务；已完成的任务不能再加入清单。');
+    const stop=task.stops.find(stop=>stop.completed_at===null);must(stop&&Number(input.store_number)===stop.store_number,'请在当前待送门店的清单中扫码。');
+    const barcode=textValue(input.barcode,'标签编号',100,true),item=delivery.items.find(item=>item.barcode.toUpperCase()===barcode.toUpperCase());
+    must(item,'这个编号尚未登记在本送货单中，请管理员核对。实际标签编号解析将在后续接入。');
+    must(item.store_number===stop.store_number,`当前清单送往 ${storeLabel(stop.store_number)}，这个编号送往 ${storeLabel(item.store_number)}，未加入清单。`);
+    if(task.checks.some(check=>check.barcode.toUpperCase()===item.barcode.toUpperCase()))return current;
+    task.checks.push({barcode:item.barcode,store_number:item.store_number,checked_at:now,checked_by:actor.id});
   }else must(false,'送货任务操作无效。');
   task.revision++;return validateDeliveryTask(task,delivery);
 }
