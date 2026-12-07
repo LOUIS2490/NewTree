@@ -3,6 +3,9 @@ import { openLocalDatabase } from './storage.mjs';
 import { RemoteRepository } from './remote-repository.mjs';
 import { isPhoneDevice, MobileQrScanner } from './qr-scanner.mjs';
 import { createBackup, readBackup, prepareRestore, backupDownloadName } from './backup.mjs';
+import { EmployeeAccess } from './employee-ui.mjs';
+import { employeeDeliveryCard,employeeDriverPage,formatTaskDuration } from './employee-delivery-ui.mjs';
+import { taskElapsedSeconds } from './delivery-task.mjs';
 
 const el = id => document.getElementById(id);
 const html = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
@@ -16,6 +19,12 @@ let deliveryDraft = {}, deliveryItems = [], deliveryDirty = false, manualNumber 
 let filters = { supplier:'', store:'' }, modalRevision = null, channel, imageObserver, plateDirty=false, imagePreviewURL=null, activeImageId=null, previewSequence=0;
 const imageURLs = new Map();
 const cloudMode=document.querySelector('meta[name="newtree-storage"]')?.content==='cloud';
+const staffMode=cloudMode&&document.querySelector('meta[name="newtree-employees"]')?.content==='1';
+let employeeAccess=null,driverQrReader=null,driverScanContext=null,taskTimer=null;
+const driverScanDrafts=new Map();
+function activeDrivers(){return employeeAccess?.members.filter(member=>member.role==='driver'&&member.active)||[];}
+function hasDriverDraft(){return driverScanDrafts.size>0;}
+function updateTaskTimers(){if(document.hidden)return;const now=new Date(Date.now()+(repository?.serverOffset||0)).toISOString();document.querySelectorAll('[data-task-start]').forEach(node=>{node.textContent=formatTaskDuration(taskElapsedSeconds(node.dataset.taskStart||null,node.dataset.taskEnd||null,now));});}
 let syncStatus='connecting',syncTimer,polling=false,seenRevision=null,notifiedRevision=null;
 function syncLabel(){return {connecting:'正在连接',uploading:'正在上传附件',saving:'正在保存',online:'云端同步',offline:'网络未连接',expired:'访问已失效',error:'同步待重试'}[syncStatus]||'云端同步';}
 function syncStatusChanged(value){syncStatus=value;const badge=document.getElementById('storageBadge');if(badge){badge.textContent=cloudMode?syncLabel():'本机保存';badge.dataset.status=value;}}
@@ -43,6 +52,7 @@ function releaseImages() { for(const url of imageURLs.values()) URL.revokeObject
 async function refresh() {
   [records,deliveries,plates]=repository.readWorkspace?await repository.readWorkspace():await Promise.all(['receipts','deliveries','plates'].map(name=>repository.read(name)));
   if(repository.cloud)seenRevision=repository.cache?.cloud_revision??seenRevision;
+  if(staffMode)await employeeAccess.loadMembers();
   records.sort((a,b)=>b.created_at.localeCompare(a.created_at)); deliveries.sort((a,b)=>b.created_at.localeCompare(a.created_at)); plates.sort((a,b)=>a.plate_number.localeCompare(b.plate_number));
 }
 function changed() { channel?.postMessage({changed:true}); }
@@ -103,9 +113,10 @@ async function finishSave(message) {
   render();changed();toast(refreshed?message:'资料已保存，列表暂时无法刷新。请重新打开页面查看。');
 }
 function render() {
+  if(staffMode&&!employeeAccess?.user)return;
   releaseImages();
-  el('app').innerHTML=`<main class="wrap"><header class="topbar"><div class="topbar-main"><div class="brand"><div class="brand-mark">N</div><div><p>业务管理平台</p><h1>NEWTREE</h1></div></div><span class="local-badge" id="storageBadge" data-status="${cloudMode?syncStatus:'local'}" aria-live="polite">${cloudMode?syncLabel():'本机保存'}</span></div><div class="nav-row"><nav class="page-nav" aria-label="主要功能">${Object.entries(pageNames).map(([id,label])=>`<button class="button page-link ${page===id?'active':''}" data-action="navigate" data-page="${id}" ${page===id?'aria-current="page"':''}>${label}</button>`).join('')}</nav></div></header><div class="workspace-context"><div class="workspace-context-title"><span>当前工作区</span><strong>${pageNames[page]}</strong></div><p>${page==='receiving'?'直接填写供应商、门店与实际到货资料。':page==='orders'?'集中查看收货记录、金额和附件。':'记录这一车货的送往门店、批次条码与箱数。'}</p></div>${fatal?`<div class="notice offline-error" role="alert">${html(fatal)}<p>${cloudMode?'请检查网络并重新打开网址；使用同一个 ChatGPT 账号查看同步资料。':'资料尚未保存。请使用 Chrome／Edge 的普通窗口，或双击 start.bat 后打开本机地址。'}</p></div>`:page==='receiving'?receivingPage():page==='orders'?ordersPage():deliveryPage()}<footer class="local-footer">${cloudMode?'资料与附件保存到服务器。手机和电脑请使用同一网址、同一 ChatGPT 账号；保存时需要联网。':'资料、照片与文档仅保存在当前浏览器，请固定使用同一浏览器与打开地址。'}<span class="footer-tools">${repository?'<button type="button" class="view backup-link" data-action="backups">备份与恢复</button>':''}<span>NEWTREE · 三面板版</span></span></footer></main>`;
-  hydrateImages();
+  el('app').innerHTML=`<main class="wrap"><header class="topbar"><div class="topbar-main"><div class="brand"><div class="brand-mark">N</div><div><p>业务管理平台</p><h1>NEWTREE</h1></div></div><span class="local-badge" id="storageBadge" data-status="${cloudMode?syncStatus:'local'}" aria-live="polite">${cloudMode?syncLabel():'本机保存'}</span></div><div class="nav-row"><nav class="page-nav" aria-label="主要功能">${Object.entries(pageNames).filter(([id])=>!staffMode||employeeAccess.canPage(id)).map(([id,label])=>`<button class="button page-link ${page===id?'active':''}" data-action="navigate" data-page="${id}" ${page===id?'aria-current="page"':''}>${label}</button>`).join('')}</nav></div>${staffMode?employeeAccess.header():''}</header><div class="workspace-context"><div class="workspace-context-title"><span>当前工作区</span><strong>${pageNames[page]}</strong></div><p>${page==='receiving'?'直接填写供应商、门店与实际到货资料。':page==='orders'?'集中查看收货记录、金额和附件。':'记录这一车货的送往门店、批次条码与箱数。'}</p></div>${fatal?`<div class="notice offline-error" role="alert">${html(fatal)}<p>${cloudMode?(staffMode?'请检查网络并重新登录公司账号。':'请检查网络并重新打开网址；使用同一个 ChatGPT 账号查看同步资料。'):'资料尚未保存。请使用 Chrome／Edge 的普通窗口，或双击 start.bat 后打开本机地址。'}</p></div>`:page==='receiving'?receivingPage():page==='orders'?ordersPage():deliveryPage()}<footer class="local-footer">${cloudMode?(staffMode?'公司资料与附件保存到云端，按员工岗位授权。保存时需要联网。':'资料与附件保存到服务器。手机和电脑请使用同一网址、同一 ChatGPT 账号；保存时需要联网。'):'资料、照片与文档仅保存在当前浏览器，请固定使用同一浏览器与打开地址。'}<span class="footer-tools">${repository&&(!staffMode||employeeAccess.user.role==='admin')?'<button type="button" class="view backup-link" data-action="backups">备份与恢复</button>':''}<span>NEWTREE · 三面板版</span></span></footer></main>`;
+  hydrateImages();if(staffMode)updateTaskTimers();
 }
 function stats(rows) { const t=receiptTotals(rows);return `<div class="stats">${[['收货记录',`${t.count} 笔`],['到货箱数',`${t.boxes} 箱`],['到货板数',`${t.pallets} 板`],['Guía 合计',money(t.guia)],['Factura 合计',money(t.factura)]].map(([label,value])=>`<div class="card stat"><span class="stat-label">${label}</span><span class="stat-value">${value}</span></div>`).join('')}</div>`; }
 function uploadField(kind) {
@@ -135,6 +146,7 @@ function ordersPage() {
 }
 function attachmentButton(file) { return file.mime_type.startsWith('image/')?`<button type="button" class="attachment-image-button" data-action="image" data-id="${file.id}" aria-label="查看 ${html(file.original_name)}" title="${html(file.original_name)}"><img class="attachment-thumb" data-file-image="${file.id}" loading="lazy" alt="${html(file.original_name)}"></button>`:`<button class="attachment-file" data-action="download" data-id="${file.id}" title="${html(file.original_name)}">${html(file.original_name)}</button>`; }
 function attachmentGroups(r,canUpload=false) {
+  canUpload=canUpload&&(!staffMode||employeeAccess.canEditReceipt(r));
   return `<div class="table-attachments">${FILE_KINDS.map(kind=>{const files=r.files.filter(f=>f.kind===kind);return `<div class="attachment-row"><span class="attachment-label">${kinds[kind]}<small class="attachment-count">${files.length} / 6</small></span><div class="attachment-items">${files.map(attachmentButton).join('')||'<span class="attachment-none">无</span>'}${canUpload&&['guia','factura'].includes(kind)?`<label class="upload-chip">＋ 上传 ${kind==='guia'?'Guía':'Factura'}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" multiple data-financial-upload="${kind}" data-owner="${r.id}"></label>`:''}</div></div>`;}).join('')}</div>`;
 }
 function orderRows(rows=filteredRecords()) { return rows.length?rows.map((r,i)=>`<tr><td>${i+1}</td><td class="supplier-cell" title="${html(r.supplier_name)}">${html(r.supplier_name)}</td><td>${storeLabel(r.store_number)}</td><td>${r.boxes}</td><td>${r.pallets}</td><td class="amount">${money(r.guia_amount)}</td><td class="amount">${money(r.factura_amount)}</td><td>${stamp(r.created_at)}</td><td>${attachmentGroups(r,true)}</td><td><button class="view" data-action="detail" data-id="${r.id}">查看</button></td></tr>`).join(''):'<tr><td colspan="10" class="order-empty">没有符合条件的订单。</td></tr>'; }
@@ -151,15 +163,16 @@ function refreshOrderView() {
   el('orderCount').textContent=`${rows.length} 笔订单`;el('orderStats').innerHTML=stats(rows);hydrateImages();
 }
 function deliveryPage() {
+  if(staffMode&&employeeAccess.user.role==='driver')return employeeDriverPage(deliveries,employeeAccess.user,driverScanDrafts);
   const d=deliveryDraft, selected=d.stores??[];
-  return `<section><div class="orders-page-head"><div><h2>送货任务</h2><p>独立记录送货单、车牌、批次货物条码与箱数。</p></div><button class="button secondary" data-action="plates">车牌管理</button></div><div class="delivery-layout"><form id="deliveryForm" class="card delivery-form"><h3>建立送货单</h3><div class="login-form">${field('送货单 ID','deliveryOrderId',{required:true,value:d.deliveryOrderId??'',extra:'minlength="2" maxlength="100"',placeholder:'日期＋门店名称'})}<p class="hint">选择门店后自动填写，也可以手动修改。</p>${field('送货员','deliveryDriver',{required:true,value:d.deliveryDriver??'',extra:'maxlength="80" list="driverSuggestions"',placeholder:'填写送货员姓名'})}<datalist id="driverSuggestions">${[...new Set(deliveries.map(v=>v.driver_name))].map(v=>`<option value="${html(v)}"></option>`).join('')}</datalist>${field('车牌','deliveryPlate',{type:'select',required:true,content:'<option value="">请选择车牌</option>'+plates.map(p=>`<option value="${p.id}" ${p.id===d.deliveryPlate?'selected':''}>${html(p.plate_number)}</option>`).join('')})}<div class="field"><label>送往门店</label><div class="delivery-stores">${STORES.map(s=>`<label class="delivery-store-check"><input type="checkbox" data-delivery-store value="${s.store_number}" ${selected.includes(s.store_number)?'checked':''}>${storeLabel(s.store_number)}</label>`).join('')}</div></div><div class="field"><label for="deliveryBarcode">添加批次货物条码</label><div class="barcode-input-row"><input id="deliveryBarcode" type="text" value="${html(d.deliveryBarcode??'')}" maxlength="100" placeholder="扫描或输入这批货物的 Etiqueta 条码">${isPhoneDevice()?'<button type="button" class="button secondary scan-qr-button" data-action="scan-qr">扫描二维码</button>':''}</div><div class="form-grid barcode-entry"><select id="deliveryBarcodeStore" aria-label="条码对应门店">${storeOptions(d.deliveryBarcodeStore??'','对应门店',selected)}</select><input id="deliveryQuantity" type="number" min="1" max="2147483647" step="1" value="${html(d.deliveryQuantity??'1')}" aria-label="这批货物的箱数"></div><p class="hint">同一个条码只能对应一个门店，多箱请填写总箱数。</p><button type="button" class="button secondary add-barcode" data-action="add-barcode">＋ 添加条码到门店</button><div id="deliveryDraftItems" class="delivery-items">${deliveryItemRows()}</div></div>${field('备注','deliveryNotes',{type:'textarea',value:d.deliveryNotes??'',extra:'maxlength="500"',placeholder:'填写这一趟送货的备注'})}<p id="deliveryError" class="form-error" role="alert"></p><button class="button primary" type="submit">保存送货单</button></div></form><div class="task-list">${deliveries.length?deliveries.map(deliveryCard).join(''):'<div class="card empty">目前没有送货单。</div>'}</div></div></section>`;
+  return `<section><div class="orders-page-head"><div><h2>送货任务</h2><p>独立记录送货单、车牌、批次货物条码与箱数。</p></div><button class="button secondary" data-action="plates">车牌管理</button></div><div class="delivery-layout"><form id="deliveryForm" class="card delivery-form"><h3>建立送货单</h3><div class="login-form">${field('送货单 ID','deliveryOrderId',{required:true,value:d.deliveryOrderId??'',extra:'minlength="2" maxlength="100"',placeholder:'日期＋门店名称'})}<p class="hint">选择门店后自动填写，也可以手动修改。</p>${staffMode?field('送货员账号','deliveryDriver',{type:'select',required:true,content:'<option value="">请选择已启用的送货员</option>'+activeDrivers().map(person=>`<option value="${person.id}" ${person.id===d.deliveryDriver?'selected':''}>${html(person.name)} · ${html(person.username)}</option>`).join('')}):field('送货员','deliveryDriver',{required:true,value:d.deliveryDriver??'',extra:'maxlength="80" list="driverSuggestions"',placeholder:'填写送货员姓名'})}<datalist id="driverSuggestions">${[...new Set(deliveries.map(v=>v.driver_name))].map(v=>`<option value="${html(v)}"></option>`).join('')}</datalist>${field('车牌','deliveryPlate',{type:'select',required:true,content:'<option value="">请选择车牌</option>'+plates.map(p=>`<option value="${p.id}" ${p.id===d.deliveryPlate?'selected':''}>${html(p.plate_number)}</option>`).join('')})}<div class="field"><label>送往门店</label><div class="delivery-stores">${STORES.map(s=>`<label class="delivery-store-check"><input type="checkbox" data-delivery-store value="${s.store_number}" ${selected.includes(s.store_number)?'checked':''}>${storeLabel(s.store_number)}</label>`).join('')}</div></div><div class="field"><label for="deliveryBarcode">添加批次货物条码</label><div class="barcode-input-row"><input id="deliveryBarcode" type="text" value="${html(d.deliveryBarcode??'')}" maxlength="100" placeholder="扫描或输入这批货物的 Etiqueta 条码">${isPhoneDevice()?'<button type="button" class="button secondary scan-qr-button" data-action="scan-qr">扫描二维码</button>':''}</div><div class="form-grid barcode-entry"><select id="deliveryBarcodeStore" aria-label="条码对应门店">${storeOptions(d.deliveryBarcodeStore??'','对应门店',selected)}</select><input id="deliveryQuantity" type="number" min="1" max="2147483647" step="1" value="${html(d.deliveryQuantity??'1')}" aria-label="这批货物的箱数"></div><p class="hint">同一个条码只能对应一个门店，多箱请填写总箱数。</p><button type="button" class="button secondary add-barcode" data-action="add-barcode">＋ 添加条码到门店</button><div id="deliveryDraftItems" class="delivery-items">${deliveryItemRows()}</div></div>${field('备注','deliveryNotes',{type:'textarea',value:d.deliveryNotes??'',extra:'maxlength="500"',placeholder:'填写这一趟送货的备注'})}<p id="deliveryError" class="form-error" role="alert"></p><button class="button primary" type="submit">保存送货单</button></div></form><div class="task-list">${deliveries.length?deliveries.map(deliveryCard).join(''):'<div class="card empty">目前没有送货单。</div>'}</div></div></section>`;
 }
 function deliveryItemRows() { return deliveryItems.length?deliveryItems.map((i,index)=>`<div class="delivery-item"><span><strong>${html(i.barcode)}</strong><br><small>送往 ${storeLabel(i.store_number)} · ${i.quantity} 箱</small></span><button class="view" type="button" data-action="remove-barcode" data-index="${index}">移除</button></div>`).join(''):'<p class="hint">尚未添加批次货物条码。</p>'; }
-function deliveryCard(order) { return `<article class="card task-card offline-delivery-card"><div><h3>${html(order.delivery_number)} · ${html(order.vehicle_plate)}</h3><p>送货员：${html(order.driver_name)} · ${order.stores.length} 个门店 · ${order.items.length} 个批次条码 · ${order.items.reduce((s,i)=>s+i.quantity,0)} 箱</p><p>保存时间：${stamp(order.created_at)}</p>${order.notes?`<p>备注：${html(order.notes)}</p>`:''}${order.stores.map(n=>`<div class="delivery-stop"><strong>${storeLabel(n)}</strong><div class="delivery-barcodes">${order.items.filter(i=>i.store_number===n).map(i=>`${html(i.barcode)} × ${i.quantity} 箱`).join('、')||'无条码'}</div></div>`).join('')}</div><div class="delivery-card-actions"><button class="button danger" data-action="delete-delivery" data-id="${order.id}">删除送货单</button></div></article>`; }
+function deliveryCard(order) { if(staffMode)return employeeDeliveryCard(order,employeeAccess.user,activeDrivers(),driverScanDrafts);return `<article class="card task-card offline-delivery-card"><div><h3>${html(order.delivery_number)} · ${html(order.vehicle_plate)}</h3><p>送货员：${html(order.driver_name)} · ${order.stores.length} 个门店 · ${order.items.length} 个批次条码 · ${order.items.reduce((s,i)=>s+i.quantity,0)} 箱</p><p>保存时间：${stamp(order.created_at)}</p>${order.notes?`<p>备注：${html(order.notes)}</p>`:''}${order.stores.map(n=>`<div class="delivery-stop"><strong>${storeLabel(n)}</strong><div class="delivery-barcodes">${order.items.filter(i=>i.store_number===n).map(i=>`${html(i.barcode)} × ${i.quantity} 箱`).join('、')||'无条码'}</div></div>`).join('')}</div><div class="delivery-card-actions"><button class="button danger" data-action="delete-delivery" data-id="${order.id}">删除送货单</button></div></article>`; }
 function showDialog(title,body,actions='') { previewSequence++;modalRevision=null;el('modal').innerHTML=`<div class="modal"><div class="modal-top"><h2 id="dialogTitle">${html(title)}</h2><button class="close" data-action="close-dialog" aria-label="关闭">×</button></div>${body}${actions?`<div class="modal-actions">${actions}</div>`:''}</div>`; if(!el('modal').open)el('modal').showModal(); hydrateImages(); }
 function detail(id) {
   const r=records.find(x=>x.id===id);if(!r)return;
-  showDialog(r.supplier_name,`<p class="detail-date">${storeLabel(r.store_number)} · 上传时间 ${stamp(r.created_at)}</p><div class="detail-grid">${[['到货箱数',`${r.boxes} 箱`],['到货板数',`${r.pallets} 板`],['Guía 金额',money(r.guia_amount)],['Factura 金额',money(r.factura_amount)]].map(([label,value])=>`<div class="detail"><label>${label}</label><div>${value}</div></div>`).join('')}${r.notes?`<div class="detail wide"><label>备注</label><div>${html(r.notes)}</div></div>`:''}</div><section class="detail-attachments"><label>附件</label>${attachmentGroups(r)}</section>`,`<button class="button danger" data-action="delete-receipt" data-id="${r.id}">删除记录</button><button class="button primary" data-action="edit-receipt" data-id="${r.id}">修改记录</button>`);
+  showDialog(r.supplier_name,`<p class="detail-date">${storeLabel(r.store_number)} · 上传时间 ${stamp(r.created_at)}</p><div class="detail-grid">${[['到货箱数',`${r.boxes} 箱`],['到货板数',`${r.pallets} 板`],['Guía 金额',money(r.guia_amount)],['Factura 金额',money(r.factura_amount)]].map(([label,value])=>`<div class="detail"><label>${label}</label><div>${value}</div></div>`).join('')}${r.notes?`<div class="detail wide"><label>备注</label><div>${html(r.notes)}</div></div>`:''}</div><section class="detail-attachments"><label>附件</label>${attachmentGroups(r)}</section>`,`${!staffMode||employeeAccess.user.role==='admin'?`<button class="button danger" data-action="delete-receipt" data-id="${r.id}">删除记录</button>`:''}${!staffMode||employeeAccess.canEditReceipt(r)?`<button class="button primary" data-action="edit-receipt" data-id="${r.id}">修改记录</button>`:''}`);
   modalRevision={id:r.id,revision:r.revision};
 }
 function platesDialog() { plateDirty=false;showDialog('车牌管理',`<p class="hint">添加后即可在建立送货单时选择。</p><form id="plateForm" class="login-form plate-entry">${field('车牌号码','vehiclePlateInput',{required:true,extra:'minlength="4" maxlength="12"',placeholder:'例如：ABCD12'})}<p class="form-error" id="plateError" role="alert"></p><button class="button primary" type="submit">添加车牌</button></form><div class="supplier-list">${plates.map(p=>`<div class="supplier-item">${html(p.plate_number)}</div>`).join('')||'<p class="hint">还没有车牌号码。</p>'}</div>`); }
@@ -169,7 +182,7 @@ function closeDialog() {
   plateDirty=false;backupPlan=null;modalRevision=null;previewSequence++;el('modal').close();return true;
 }
 function resetReceipt() { receiptDraft={};receiptFiles=[];editing=null;receiptDirty=false; }
-function discardCurrent() { if((receiptDirty||deliveryDirty)&&!window.confirm('有尚未保存的资料，确定放弃并离开吗？'))return false;return true; }
+function discardCurrent() { if((receiptDirty||deliveryDirty||hasDriverDraft())&&!window.confirm('有尚未保存的资料，确定放弃并离开吗？'))return false;return true; }
 async function hydrateImage(node) {
   const id=node.dataset.fileImage;
   try { if(!imageURLs.has(id)){const pending=receiptFiles.find(f=>f.meta.id===id)?.blob;const blob=pending||(await repository.read('files',id))?.blob;if(!blob)return;if(!imageURLs.has(id))imageURLs.set(id,URL.createObjectURL(blob));}if(node.isConnected)node.src=imageURLs.get(id); } catch { node.alt='图片暂时无法读取'; }
@@ -202,6 +215,7 @@ async function stageFiles(list,kind) {
 document.addEventListener('input',event=>{
   if(isBusy)return;
   const node=event.target;
+  if(node.dataset?.driverScanInput){if(node.value)driverScanDrafts.set(node.dataset.driverScanInput,node.value);else driverScanDrafts.delete(node.dataset.driverScanInput);}
   if(node.id==='vehiclePlateInput')plateDirty=true;
   if(node.closest('#receiptForm')&&!node.type?.includes('file')){receiptDraft[node.id]=node.value;receiptDirty=true;}
   if(node.closest('#deliveryForm')&&node.id){deliveryDraft[node.id]=node.value;deliveryDirty=true;if(node.id==='deliveryOrderId')manualNumber=Boolean(node.value);}
@@ -232,7 +246,12 @@ document.addEventListener('click',async event=>{
   const button=event.target.closest('[data-action]');if(!button||isBusy)return;
   const {action,id}=button.dataset;
   try {
+    if(action==='assign-task'){setBusy(true);try{const order=deliveries.find(row=>row.id===id),select=document.querySelector(`[data-task-driver="${id}"]`);await repository.assignTask(id,select?.value||'',order?.task?.revision??null);await finishSave('送货任务已关联到员工账号。');}finally{setBusy(false);}}
+    if(action==='accept-task')await changeDriverTask(id,'accept');
+    if(action==='complete-task-stop'&&window.confirm('确认已完成此门店送货？将保存本站用时。'))await changeDriverTask(id,'complete-stop',{store_number:Number(button.dataset.store)});
+    if(action==='driver-scan')openDriverScanner(id,Number(button.dataset.store));
     if(action==='navigate'){
+      if(staffMode&&!employeeAccess.canPage(button.dataset.page))throw new Error('当前岗位不能打开这个面板。');
       if(button.dataset.page===page)return;if(!discardCurrent()||!closeDialog())return;setBusy(true);
       try{await refresh();resetReceipt();deliveryDraft={};deliveryItems=[];deliveryDirty=false;manualNumber=false;page=button.dataset.page;render();window.scrollTo?.({top:0,left:0,behavior:'auto'});}finally{setBusy(false);}
     }
@@ -267,6 +286,7 @@ document.addEventListener('click',async event=>{
   }catch(error){toast(error.message);}
 });
 document.addEventListener('submit',async event=>{
+  if(event.target.dataset?.driverScan){event.preventDefault();if(!isBusy){const form=event.target;try{await changeDriverTask(form.dataset.driverScan,'scan',{store_number:Number(form.dataset.store),barcode:String(new FormData(form).get('barcode')||'')});}catch(error){const node=form.querySelector('[data-driver-error]');if(node?.isConnected)node.textContent=error.message;else toast(error.message);}}return;}
   if(!['receiptForm','deliveryForm','plateForm'].includes(event.target.id))return;event.preventDefault();if(isBusy||!repository)return;
   const form=event.target, values=new FormData(form),value=id=>String(values.get(id)??'');
   const errorNode=el(form.id==='receiptForm'?'receiptError':form.id==='deliveryForm'?'deliveryError':'plateError');errorNode.textContent='';
@@ -280,7 +300,7 @@ document.addEventListener('submit',async event=>{
     if(form.id==='plateForm'){const saved=await repository.savePlate(value('vehiclePlateInput'));plates=[...plates,saved].sort((a,b)=>a.plate_number.localeCompare(b.plate_number));let refreshed=true;try{await refresh();}catch{refreshed=false;}platesDialog();const select=el('deliveryPlate');if(select)select.innerHTML='<option value="">请选择车牌</option>'+plates.map(p=>`<option value="${p.id}" ${p.id===deliveryDraft.deliveryPlate?'selected':''}>${html(p.plate_number)}</option>`).join('');changed();toast(refreshed?'车牌已添加。':'车牌已保存，列表暂时无法刷新，请重新打开页面。');}
     if(form.id==='deliveryForm'){
       const plate=plates.find(p=>p.id===value('deliveryPlate'));
-      const saved=await repository.saveDelivery({delivery_number:value('deliveryOrderId'),driver_name:value('deliveryDriver'),vehicle_plate_id:value('deliveryPlate'),vehicle_plate:plate?.plate_number??'',stores:checkedStores(),items:deliveryItems,notes:value('deliveryNotes')});
+      const saved=await repository.saveDelivery({delivery_number:value('deliveryOrderId'),driver_name:staffMode?(activeDrivers().find(person=>person.id===value('deliveryDriver'))?.name||''):value('deliveryDriver'),...(staffMode?{driver_account_id:value('deliveryDriver')}:{}),vehicle_plate_id:value('deliveryPlate'),vehicle_plate:plate?.plate_number??'',stores:checkedStores(),items:deliveryItems,notes:value('deliveryNotes')});
       deliveries=[saved,...deliveries];deliveryDraft={};deliveryItems=[];deliveryDirty=false;manualNumber=false;await finishSave(cloudMode?'送货单已保存到服务器。':'送货单已保存到此浏览器。');
     }
   }catch(error){errorNode.textContent=error.message;}finally{setBusy(false);}
@@ -288,15 +308,16 @@ document.addEventListener('submit',async event=>{
 document.addEventListener('keydown',event=>{if(event.key!=='Enter'||event.isComposing||!['deliveryBarcode','deliveryQuantity'].includes(event.target.id))return;event.preventDefault();if(isBusy)return;try{addCurrentBarcode();}catch(error){el('deliveryError').textContent=error.message;}});
 el('modal').addEventListener('cancel',event=>{event.preventDefault();closeDialog();});
 el('imageDialog').addEventListener('close',()=>{previewSequence++;if(imagePreviewURL)URL.revokeObjectURL(imagePreviewURL);imagePreviewURL=null;activeImageId=null;});
-window.addEventListener('beforeunload',event=>{if(receiptDirty||deliveryDirty||plateDirty||isBusy){event.preventDefault();event.returnValue='';}});
-window.addEventListener('pagehide',()=>{clearInterval(syncTimer);qrReader?.close();previewSequence++;releaseImages();if(imagePreviewURL)URL.revokeObjectURL(imagePreviewURL);imagePreviewURL=null;});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)qrReader?.pause();else void pollCloud();});
-window.addEventListener('pageshow',event=>{if(!event.persisted)return;if(cloudMode){syncTimer=setInterval(()=>void pollCloud(),10000);void pollCloud();}hydrateImages();if(el('imageDialog').open&&activeImageId)void fileAction(activeImageId,true).catch(error=>toast(error.message));});
+window.addEventListener('beforeunload',event=>{if(receiptDirty||deliveryDirty||plateDirty||hasDriverDraft()||isBusy){event.preventDefault();event.returnValue='';}});
+window.addEventListener('pagehide',()=>{clearInterval(syncTimer);clearInterval(taskTimer);qrReader?.close();driverQrReader?.close();previewSequence++;releaseImages();if(imagePreviewURL)URL.revokeObjectURL(imagePreviewURL);imagePreviewURL=null;});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){qrReader?.pause();driverQrReader?.pause();}else void pollCloud();});
+window.addEventListener('pageshow',event=>{if(!event.persisted)return;if(cloudMode&&repository){syncTimer=setInterval(()=>void pollCloud(),10000);if(staffMode)taskTimer=setInterval(updateTaskTimers,1000);void pollCloud();}hydrateImages();if(el('imageDialog').open&&activeImageId)void fileAction(activeImageId,true).catch(error=>toast(error.message));});
 async function externalChange(){
+  if(!repository||(staffMode&&!employeeAccess?.user))return;
   try{
-    if(receiptDirty||deliveryDirty||plateDirty||isBusy){toast('另一页面更新了资料，请保存前重新核对；旧版本记录会被拦截。');return;}
+    if(receiptDirty||deliveryDirty||plateDirty||hasDriverDraft()||isBusy){toast('另一页面更新了资料，请保存前重新核对；旧版本记录会被拦截。');return;}
     const detailId=el('modal').open?modalRevision?.id:null;await refresh();fatal='';
-    if(receiptDirty||deliveryDirty||plateDirty||isBusy){toast('另一页面的资料已更新，当前未保存内容已保留；保存前请重新核对。');return;}
+    if(receiptDirty||deliveryDirty||plateDirty||hasDriverDraft()||isBusy){toast('另一页面的资料已更新，当前未保存内容已保留；保存前请重新核对。');return;}
     if(editing){const current=records.find(r=>r.id===editing.id);if(current)restoreReceiptEditor(current);else{resetReceipt();toast('当前编辑的记录已在另一页面删除。');}}
     render();
     if(detailId&&el('modal').open&&modalRevision?.id===detailId){if(records.some(r=>r.id===detailId))detail(detailId);else{closeDialog();toast('这笔记录已在另一页面删除。');}}
@@ -307,10 +328,28 @@ async function pollCloud(){
   if(!cloudMode||!repository||document.hidden||polling||isBusy)return;
   polling=true;
   try{const revision=await repository.version();if(revision!==seenRevision){
-    if(receiptDirty||deliveryDirty||plateDirty||el('modal').open||el('qrDialog').open){if(notifiedRevision!==revision){notifiedRevision=revision;toast('其他设备更新了资料，当前填写内容已保留；保存前请重新核对。');}}
+    if(receiptDirty||deliveryDirty||plateDirty||hasDriverDraft()||el('modal').open||el('qrDialog').open){if(notifiedRevision!==revision){notifiedRevision=revision;toast('其他设备更新了资料，当前填写内容已保留；保存前请重新核对。');}}
     else await externalChange();
   }}catch{}finally{polling=false;}
 }
 window.addEventListener('online',()=>void pollCloud());
-async function boot(){try{repository=cloudMode?new RemoteRepository(undefined,syncStatusChanged):await openLocalDatabase();await refresh();}catch(error){fatal=error.message;}render();if(cloudMode&&repository){syncTimer=setInterval(()=>void pollCloud(),10000);}}
+async function changeDriverTask(id,action,details={}){
+  if(!staffMode||employeeAccess.user?.role!=='driver'||isBusy)return;const order=deliveries.find(row=>row.id===id);if(!order?.task)throw new Error('任务不存在，请刷新后重试。');setBusy(true);
+  try{const result=await repository.taskAction(id,action,order.task.revision,details);if(action==='scan')driverScanDrafts.delete(id+':'+details.store_number);const item=order.items.find(item=>item.barcode.toUpperCase()===String(details.barcode||'').trim().toUpperCase());await finishSave(action==='scan'?(result.repeated?'这批货已加入清单，没有重复增加箱数。':'已把这批 '+(item?.quantity||0)+' 箱加入 '+storeLabel(details.store_number)+' 清单。'):action==='accept'?'已接受任务并开始计时。':result.delivery.task.status==='completed'?'全部门店已完成，整单计时已结束。':'本门店已完成，下一门店开始计时。');}finally{setBusy(false);}
+}
+function openDriverScanner(id,store){
+  if(!staffMode||!isPhoneDevice()||employeeAccess.user?.role!=='driver')return;driverScanContext={id,store};
+  driverQrReader??=new MobileQrScanner(el('qrDialog'),barcode=>{const context=driverScanContext;if(context)void changeDriverTask(context.id,'scan',{store_number:context.store,barcode}).catch(error=>toast(error.message));});
+  el('qrDialog').querySelector('.qr-modal > .hint').textContent='扫描已登记的单据或批次编号，核对送达门店后加入该批全部箱数。';driverQrReader.open();
+}
+async function openWorkspace(){
+  fatal='';page=staffMode&&employeeAccess.user.role==='driver'?'delivery':'receiving';try{repository=cloudMode?new RemoteRepository(undefined,syncStatusChanged):await openLocalDatabase();if(staffMode){repository.staffMode=true;repository.onSessionExpired=()=>void employeeAccess.expired();}await refresh();}catch(error){fatal=error.message;}render();
+  clearInterval(syncTimer);clearInterval(taskTimer);if(cloudMode&&repository){syncTimer=setInterval(()=>void pollCloud(),10000);if(staffMode)taskTimer=setInterval(updateTaskTimers,1000);}
+}
+async function boot(){
+  if(staffMode){employeeAccess=new EmployeeAccess({onReady:openWorkspace,onChanged:async()=>{if(repository){await refresh();render();}},onSignedOut:async()=>{clearInterval(syncTimer);clearInterval(taskTimer);repository?.close();repository=null;records=[];deliveries=[];plates=[];resetReceipt();deliveryDraft={};deliveryItems=[];deliveryDirty=false;driverScanDrafts.clear();filters={supplier:'',store:''};seenRevision=null;notifiedRevision=null;qrReader?.close();driverQrReader?.close();driverScanContext=null;releaseImages();previewSequence++;el('modal').close();el('modal').replaceChildren();el('imageDialog').close();el('imageDialog').replaceChildren();if(imagePreviewURL)URL.revokeObjectURL(imagePreviewURL);imagePreviewURL=null;activeImageId=null;clearTimeout(toastTimer);el('toast').textContent='';el('toast').classList.remove('show');isBusy=false;},canLeave:()=>!isBusy&&discardCurrent()&&closeDialog()});
+    try{if(!await employeeAccess.start())return;}catch(error){employeeAccess.loginPage();const node=document.querySelector('[data-employee-error]');if(node)node.textContent=error.message;return;}
+  }
+  await openWorkspace();
+}
 void boot();

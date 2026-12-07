@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 4173);
-const allowed = new Set(['index.html', 'workspace.mjs', 'qr-scanner.mjs', 'vendor/jsQR.js', 'model.mjs', 'backup.mjs', 'storage.mjs', 'remote-repository.mjs', 'styles.css', 'offline.css', 'Browser-check.html']);
+const allowed = new Set(['index.html', 'workspace.mjs', 'qr-scanner.mjs', 'vendor/jsQR.js', 'model.mjs', 'delivery-task.mjs', 'backup.mjs', 'storage.mjs', 'employee-ui.mjs', 'employee-delivery-ui.mjs', 'remote-repository.mjs', 'styles.css', 'offline.css', 'employee.css', 'Browser-check.html']);
 const mime = { '.js': 'text/javascript; charset=utf-8', '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8' };
 const server = http.createServer(async (req, res) => {
   try {

@@ -1,4 +1,5 @@
 import { must, textValue, receiptRecord, deliveryRecord, plateRecord, fileMetadata, chileDate } from './model.mjs';
+import { validateDeliveryTask } from './delivery-task.mjs';
 
 export const BACKUP_LIMIT = 512 * 1024 * 1024;
 export const BACKUP_MANIFEST_LIMIT = 16 * 1024 * 1024;
@@ -11,7 +12,7 @@ function ordered(value) {
   return value;
 }
 function same(a, b) { return JSON.stringify(ordered(a)) === JSON.stringify(ordered(b)); }
-function identity(value) { must(typeof value === 'string' && textValue(value, '记录编号', 100, true) === value, '备份中的记录编号无效。'); return value; }
+function identity(value) { must(typeof value === 'string' && textValue(value, '记录编号', 100, true) === value && !/[<>"'`\u0000-\u001f]/.test(value), '备份中的记录编号无效。'); return value; }
 function dateValue(value) { must(typeof value === 'string' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, '备份中的日期无效。'); return value; }
 function fileInfo(value) {
   return { id:value.id, kind:value.kind, original_name:value.original_name, mime_type:value.mime_type, size_bytes:value.size_bytes };
@@ -35,7 +36,7 @@ function validateSnapshot(input, requireBlobs) {
   const receipts = input.receipts.map(row => {
     identity(row.id); dateValue(row.created_at); dateValue(row.updated_at);
     must(Number.isSafeInteger(row.revision) && row.revision >= 1, '备份中的收货记录版本无效。');
-    const clean = { ...receiptRecord(row, { id:row.id, created_at:row.created_at, revision:row.revision-1 }), updated_at:row.updated_at };
+    const clean = { ...receiptRecord(row, { ...row, revision:row.revision-1 }), updated_at:row.updated_at };
     for (const meta of clean.files) {
       identity(meta.id);
       const checked = { ...fileMetadata({ name:meta.original_name, size:meta.size_bytes, type:meta.mime_type }, meta.kind), id:meta.id };
@@ -53,6 +54,7 @@ function validateSnapshot(input, requireBlobs) {
   const deliveries = input.deliveries.map(row => {
     dateValue(row.created_at);
     const clean = { ...deliveryRecord(row), id:row.id, created_at:row.created_at };
+    if(Object.hasOwn(row,'task'))clean.task=validateDeliveryTask(row.task,clean);
     must(same(clean, row), '备份中的送货单字段无效。');
     must(plateIds.get(row.vehicle_plate_id)?.plate_number === row.vehicle_plate, '备份中的送货单关联车牌无效。'); return clean;
   });

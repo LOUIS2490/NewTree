@@ -17,7 +17,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,6 +40,8 @@ jobs:
         run: |
           node cloud-build.mjs
           node browser-tests/cloud.mjs
+      - name: Test company login, employee permissions and timed driver tasks
+        run: node browser-tests/employees.mjs
       - name: Inspect three-panel layouts
         if: runner.os == 'Linux'
         run: node browser-tests/visual-review.mjs --verify-layout

@@ -60,11 +60,13 @@ export function validateAttachments(files) {
 }
 export function receiptRecord(input, existing = null) {
   const store = wholeNumber(input.store_number, '门店', 1); must(knownStore(store), '请选择有效门店。');
-  return { id:existing?.id || newId(), supplier_name:textValue(input.supplier_name,'供应商名称',200,true), store_number:store,
+  const record = { id:existing?.id || newId(), supplier_name:textValue(input.supplier_name,'供应商名称',200,true), store_number:store,
     boxes:wholeNumber(input.boxes,'到货箱数'), pallets:wholeNumber(input.pallets,'到货板数'),
     guia_amount:clpAmount(input.guia_amount,'Guía 金额'), factura_amount:clpAmount(input.factura_amount,'Factura 金额'),
     notes:textValue(input.notes ?? '','备注',4000), files:validateAttachments(input.files ?? existing?.files ?? []),
     created_at:existing?.created_at || new Date().toISOString(), updated_at:new Date().toISOString(), revision:(existing?.revision ?? 0)+1 };
+  if(existing&&Object.hasOwn(existing,'created_by')){record.created_by=textValue(existing.created_by,'建立员工编号',100,true);record.created_by_name=textValue(existing.created_by_name,'建立员工姓名',80,true);}
+  return record;
 }
 export function barcodeItem(input, stores, existingItems = []) {
   const barcode = textValue(input.barcode,'批次货物条码',100,true), store = wholeNumber(input.store_number,'对应门店',1);

@@ -1,0 +1,50 @@
+const employeeEscape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+export const EMPLOYEE_ROLE_NAMES={admin:'管理员',receiving:'收货员',driver:'送货员'};
+export class EmployeeAccess{
+ constructor({onReady,onSignedOut,onChanged,canLeave=()=>true}){this.onReady=onReady;this.onSignedOut=onSignedOut;this.onChanged=onChanged;this.canLeave=canLeave;this.user=null;this.members=[];this.busy=false;this.dialog=null;
+  this.authChannel=null;this.syncingAuth=false;try{if(typeof BroadcastChannel!=='undefined'){this.authChannel=new BroadcastChannel('newtree-company-auth-v1');this.authChannel.onmessage=()=>{void this.synchronizeAuth();};}}catch{}
+  document.addEventListener('submit',event=>{const kind=event.target.dataset?.employeeForm;if(!kind)return;event.preventDefault();void this.submit(event.target,kind);});
+  document.addEventListener('click',event=>{const button=event.target.closest('[data-member-action]');if(!button||this.busy)return;const action=button.dataset.memberAction;if(action==='logout')void this.logout();if(action==='users')void this.showUsers().catch(error=>window.alert(error.message));if(action==='close-users')this.dialog?.close();this.dialog?.replaceChildren();});
+ }
+ async api(path,data){const options={credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(90000),headers:{'X-NewTree-Request':'1'}};if(data!==undefined){options.method='POST';options.headers['Content-Type']='application/json';options.body=JSON.stringify(data);}let response;try{response=await fetch('/api/staff/'+path,options);}catch{throw new Error('暂时无法连接账号服务，请检查网络后重试。');}let value;try{value=await response.json();}catch{throw new Error('账号服务暂不可用，请重新打开网页。');}if(!response.ok)throw new Error(value.error||'账号操作未完成。');return value;}
+ async start(){const session=await this.api('session');if(session.user){this.user=session.user;await this.loadMembers();return true;}this.loginPage(session);return false;}
+ async loadMembers(){this.members=this.user?.role==='admin'?(await this.api('users')).users:[];}
+ async synchronizeAuth(){if(this.syncingAuth)return;this.syncingAuth=true;this.user=null;this.members=[];this.dialog?.close();this.dialog?.replaceChildren();try{await this.onSignedOut();if(await this.start())await this.onReady();}catch(error){this.loginPage();const node=document.querySelector('[data-employee-error]');if(node)node.textContent=error.message;}finally{this.syncingAuth=false;}}
+ async expired(){if(!this.user||this.syncingAuth)return;this.syncingAuth=true;this.user=null;this.members=[];this.dialog?.close();this.dialog?.replaceChildren();try{await this.onSignedOut();this.loginPage();const node=document.querySelector('[data-employee-error]');if(node)node.textContent='登录已失效，请重新登录。已保存资料和任务计时仍保留。';this.authChannel?.postMessage({changed:true});}finally{this.syncingAuth=false;}}
+ canPage(page){return this.user?.role==='admin'||this.user?.role==='receiving'&&['receiving','orders'].includes(page)||this.user?.role==='driver'&&page==='delivery';}
+ canEditReceipt(record){return this.user?.role==='admin'||this.user?.role==='receiving'&&record.created_by===this.user.id;}
+ header(){return `<div class="employee-account"><span>${employeeEscape(this.user?.name)} · ${EMPLOYEE_ROLE_NAMES[this.user?.role]||''}</span>${this.user?.role==='admin'?'<button class="view" type="button" data-member-action="users">员工管理</button>':''}<button class="view" type="button" data-member-action="logout">退出登录</button></div>`;}
+ loginPage(session={}){
+  const setup=session.setup_required&&session.can_setup;
+  document.getElementById('app').innerHTML=`<main class="wrap employee-login"><header class="topbar"><div class="brand"><div class="brand-mark">N</div><div><p>业务管理平台</p><h1>NEWTREE</h1></div></div></header><section class="card employee-login-card"><h2>${setup?'首次建立管理员账号':'公司账号登录'}</h2><p>${setup?'设置独立的管理员账号和密码，之后在员工管理中建立员工账号。':'请输入管理员分配的账号和密码。'}</p><form data-employee-form="${setup?'setup':'login'}" class="login-form" id="employeeLoginForm">${setup?'<div class="field"><label for="employeeName">管理员姓名</label><input id="employeeName" name="name" maxlength="80" autocomplete="name" required></div>':''}<div class="field"><label for="employeeUsername">登录账号</label><input id="employeeUsername" name="username" minlength="3" maxlength="40" autocapitalize="none" spellcheck="false" autocomplete="username" required></div><div class="field"><label for="employeePassword">密码</label><input id="employeePassword" name="password" type="password" ${setup?'minlength="12"':''} maxlength="128" autocomplete="${setup?'new-password':'current-password'}" required></div>${setup?'<div class="field"><label for="employeePasswordAgain">再次输入密码</label><input id="employeePasswordAgain" name="confirmation" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></div><p class="hint">账号使用 3–40 位英文字母或数字，可含点、下划线、短横线。密码至少 12 个字符。</p>':''}<p class="form-error" data-employee-error role="alert"></p><button class="button primary" type="submit">${setup?'建立管理员账号':'登录系统'}</button></form>${session.setup_required&&!session.can_setup?'<p class="hint">管理员尚未完成首次账号设置，请联系管理员。</p>':'<p class="hint">员工账号由管理员建立。忘记密码或需要调整岗位，请联系管理员。</p>'}</section></main>`;
+ }
+ roleOptions(value){return Object.entries(EMPLOYEE_ROLE_NAMES).map(([key,name])=>`<option value="${key}" ${value===key?'selected':''}>${name}</option>`).join('');}
+ async showUsers(){
+  if(this.user?.role!=='admin')return;await this.loadMembers();
+  if(!this.dialog){this.dialog=document.createElement('dialog');this.dialog.id='employeeDialog';this.dialog.setAttribute('aria-labelledby','employeeDialogTitle');document.body.appendChild(this.dialog);this.dialog.addEventListener('close',()=>{if(this.user)void this.onChanged?.();});}
+  this.dialog.innerHTML=`<div class="modal employee-modal"><div class="modal-top"><h2 id="employeeDialogTitle">员工账号与岗位</h2><button class="close" type="button" data-member-action="close-users" aria-label="关闭员工管理">×</button></div><section><h3>添加员工账号</h3><form data-employee-form="add" id="employeeAddForm" class="form-grid"><div class="field"><label>姓名<input name="name" maxlength="80" required autocomplete="off"></label></div><div class="field"><label>登录账号<input name="username" minlength="3" maxlength="40" required autocomplete="off" autocapitalize="none" spellcheck="false"></label></div><div class="field"><label>岗位<select name="role">${this.roleOptions('receiving')}</select></label></div><div class="field"><label>初始密码<input name="password" type="password" minlength="12" maxlength="128" required autocomplete="new-password"></label></div><p class="hint wide">账号 3–40 位；密码至少 12 个字符。请将账号和初始密码单独交给对应员工。</p><p class="form-error wide" data-employee-error role="alert"></p><button class="button primary" type="submit">添加员工</button></form></section><section class="employee-list"><h3>已有员工</h3>${this.members.map(user=>`<article class="employee-item" data-employee-id="${employeeEscape(user.id)}"><p><strong>${employeeEscape(user.name)}</strong> · ${employeeEscape(user.username)} · ${user.active?'已启用':'已停用'}</p><form data-employee-form="edit" data-id="${employeeEscape(user.id)}" class="employee-edit"><label>姓名<input name="name" value="${employeeEscape(user.name)}" maxlength="80" required></label><label>岗位<select name="role">${this.roleOptions(user.role)}</select></label><label>状态<select name="active"><option value="1" ${user.active?'selected':''}>启用</option><option value="0" ${user.active?'':'selected'}>停用</option></select></label><button type="submit" class="button secondary">保存岗位和状态</button><p class="form-error" data-employee-error role="alert"></p></form><details><summary>重置密码</summary><form data-employee-form="reset" data-id="${employeeEscape(user.id)}" class="employee-reset"><label>新密码<input name="password" type="password" minlength="12" maxlength="128" required autocomplete="new-password"></label><button class="button secondary" type="submit">重置密码</button><p class="form-error" data-employee-error role="alert"></p></form></details></article>`).join('')}</section></div>`;
+  if(!this.dialog.open){this.dialog.showModal();this.dialog.scrollTop=0;}
+ }
+ async submit(form,kind){
+  if(this.busy)return;const errorNode=form.querySelector('[data-employee-error]');errorNode.textContent='';const values=new FormData(form),value=name=>String(values.get(name)||'');this.busy=true;form.querySelectorAll('button,input,select').forEach(node=>node.disabled=true);
+  try{
+   if(kind==='setup'||kind==='login'){
+    if(kind==='setup'&&value('password')!==value('confirmation'))throw new Error('两次输入的密码不一致。');
+    const result=await this.api(kind,{username:value('username'),password:value('password'),...(kind==='setup'?{name:value('name')}:{})});this.user=result.user;form.reset();await this.loadMembers();await this.onReady();this.authChannel?.postMessage({changed:true});
+   }else if(kind==='add'){
+    await this.api('users',{username:value('username'),name:value('name'),role:value('role'),password:value('password')});form.reset();await this.showUsers();
+   }else if(kind==='edit'){
+    await this.api('update',{id:form.dataset.id,name:value('name'),role:value('role'),active:value('active')==='1'});
+    if(form.dataset.id===this.user.id){await this.logout(true);return;}await this.showUsers();
+   }else if(kind==='reset'){
+    await this.api('reset-password',{id:form.dataset.id,password:value('password')});form.reset();if(form.dataset.id===this.user.id){await this.logout(true);return;}await this.showUsers();
+   }
+  }catch(error){if(errorNode.isConnected)errorNode.textContent=error.message;}
+  finally{this.busy=false;if(form.isConnected)form.querySelectorAll('button,input,select').forEach(node=>node.disabled=false);}
+ }
+ async logout(force=false){
+  if(!force&&!this.canLeave())return;
+  try{await this.api('logout',{});}catch(error){window.alert(error.message);return;}
+  this.user=null;this.members=[];this.dialog?.close();this.dialog?.replaceChildren();await this.onSignedOut();this.loginPage();this.authChannel?.postMessage({changed:true});
+ }
+}

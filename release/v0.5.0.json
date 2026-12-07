@@ -1,0 +1,121 @@
+{
+  "version": "0.5.0",
+  "date": "2026-12-07",
+  "github_code_commit": "60d12793ad6763e9519befec1bf331920cc211b4",
+  "github_code_tree": "bbcc5b0c01c69f686d85da62f49e3cd7b1e57b8c",
+  "site_source_commit": "cf010f1559608c4b4909a30f70ced5c214c2080a",
+  "site_version": 3,
+  "site_url": "https://newtree-operations-louis2490.lcm2004924.chatgpt.site",
+  "deployment_id": "appgdep_6b16319f93e8819195b1d9d65deb02d8",
+  "deployment_status": "succeeded",
+  "environment_revision": 1,
+  "company_auth_enabled": true,
+  "site_access": "existing owner only; public company-login entry approval pending",
+  "employee_auth": "administrator-created company usernames and passwords",
+  "employee_chatgpt_accounts_required": false,
+  "production_verification": "Platform screenshot shows the first-administrator account form; no production admin password or employee account was selected by automation.",
+  "source_archive_sha256": "ba505000a5ce7094158962a4c56b597758d53b7f1af94fbb73d520c3a9484292",
+  "verified_artifact_file_count": 22,
+  "tests": {
+    "node": 69,
+    "github_actions": "https://github.com/LOUIS2490/NewTree/actions/runs/47747107418",
+    "github_actions_status": "completed, success",
+    "windows_chromium": 88,
+    "linux_chromium": 88,
+    "linux_layout_checks": 14,
+    "employee_browser_checks_per_os": 13
+  },
+  "deferred": [
+    "Real printed-label identifier parsing and external ERP data lookup"
+  ],
+  "files": [
+    {
+      "path": "dist/backup.mjs",
+      "sha256": "f0a15f8f8ca9b318b8e1fef1027eadb9de65abfec95cd2839fa0ed9669f41ba4"
+    },
+    {
+      "path": "dist/delivery-task.mjs",
+      "sha256": "ef4b9049cfa55cc00055a74c7e7bbc68b5eb42e8fde5fd6ca1ce547cc8dc31a2"
+    },
+    {
+      "path": "dist/employee-delivery-ui.mjs",
+      "sha256": "c38967d1926bb3ace169c3404122821c0e3effc17dd52841c8be244bc55d325c"
+    },
+    {
+      "path": "dist/employee-ui.mjs",
+      "sha256": "c933a753dd493eae0ca2ce5a3c0f05fee1ba25184809ef790bd8581b24bfa886"
+    },
+    {
+      "path": "dist/employee.css",
+      "sha256": "6c34df64474b2771a59fe4d30c5f1550af33dd86fe6fc6506e980065e63a2c16"
+    },
+    {
+      "path": "dist/index.html",
+      "sha256": "5b30cbc6c39ed3be7d4ec215c1938d64017bf9a9b3a4918b7b7632cc1b302106"
+    },
+    {
+      "path": "dist/model.mjs",
+      "sha256": "b024a29a28ce3b334f8d97711aa33b01cf8e89f05fc50dcd8ab06adb63de4e29"
+    },
+    {
+      "path": "dist/offline.css",
+      "sha256": "0136fadaf666dce125ee0453654e89f2c1e4c3575c74730b99db947bb5a18cf2"
+    },
+    {
+      "path": "dist/qr-scanner.mjs",
+      "sha256": "06e011776159ac7f6a87fbc5d537b621905fdc2cf857b10145c7802633c909f6"
+    },
+    {
+      "path": "dist/remote-repository.mjs",
+      "sha256": "aa4430e7edad629cdf39bfa657aa44081a0bba0be3fd3f56ba39a57b6561b0b4"
+    },
+    {
+      "path": "dist/storage.mjs",
+      "sha256": "740eb2cfc959e324fa4b773cd18dbd641eec8521bfac27a2e64d42ab6660c407"
+    },
+    {
+      "path": "dist/styles.css",
+      "sha256": "d9af8d0e82ae97ece4ed30a4b14474ae4c4f0f44cdc1e780f127b81d5e2de7ca"
+    },
+    {
+      "path": "dist/workspace.mjs",
+      "sha256": "4a22e3942b6f318279821e8424a378132d6dbc9b7d5e5d56aa3107b840c8375d"
+    },
+    {
+      "path": "dist/vendor/jsQR.js",
+      "sha256": "3b16531e458e494c20bd00b8302ce282c479a4de31fd299e896569383e6e41a2"
+    },
+    {
+      "path": "dist/vendor/LICENSE-jsQR.txt",
+      "sha256": "28a773bfffa828ec38c030fc8ace5f3aeb90926ec1309bbd135441c4387ce3cd"
+    },
+    {
+      "path": "dist/server/index.js",
+      "sha256": "32422a470b5ba711bc2f67eda6ee8912602407adcb9e96490a0767cd160e1dd3"
+    },
+    {
+      "path": "dist/.openai/hosting.json",
+      "sha256": "b6434c0ceb237e6062daec7347320459a708af6fbca65808b48c6a4fe92c68cd"
+    },
+    {
+      "path": "dist/.openai/drizzle/0000_square_morlocks.sql",
+      "sha256": "3c6ed04929ded79af63e13d3abd4241558d2a94a92c22a12f2b88c2ab0959e9b"
+    },
+    {
+      "path": "dist/.openai/drizzle/0001_simple_roughhouse.sql",
+      "sha256": "de7a05860529d725792b1edacfd22a83829d7aeeaf99c39fe4bb4f3fd2cab98a"
+    },
+    {
+      "path": "dist/.openai/drizzle/meta/0000_snapshot.json",
+      "sha256": "e3473f2677ca0b2d0668c4f7c46e0d051eabc74b0e034719d062e126c8d5ca60"
+    },
+    {
+      "path": "dist/.openai/drizzle/meta/0001_snapshot.json",
+      "sha256": "071f50948f4bef49559bafdd165939bc1259b5d4326558707a4b876d77dcd6be"
+    },
+    {
+      "path": "dist/.openai/drizzle/meta/_journal.json",
+      "sha256": "05fa5bb3f9b4f801c9542d3c5da4f1aa74c7d5a4b94d4746dc3bcab88e90cbdc"
+    }
+  ]
+}
