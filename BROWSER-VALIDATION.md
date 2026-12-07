@@ -10,7 +10,7 @@
 
 [本次 CI](https://github.com/LOUIS2490/NewTree/actions/runs/47747107418) 全部成功：69 项 Node，Windows／Linux Chromium 各 88 组业务、扫码、备份、同步及员工任务检查，另有 Linux 14 组布局检查。被测 GitHub 功能提交 [60d1279](https://github.com/LOUIS2490/NewTree/commit/60d12793ad6763e9519befec1bf331920cc211b4)。
 
-当前仍保留原来的站点所有者访问范围；开放公司登录入口的确认尚未收到。业务账号系统已独立，但员工在平台入口开放前仍不能直接进入。机器可读记录见 [release/v0.5.0.json](release/v0.5.0.json)。
+2026-12-07 已收到所有者确认并开放公司登录入口；平台返回 `access_mode=public`、策略修订 2。不携带 Cookie 或 ChatGPT 身份的实际 HTTPS 请求确认：`/` 返回 200；`/api/staff/session` 返回 200、`user:null`、`setup_required:true`、`can_setup:false`；`/api/state` 返回 401，提示使用公司账号密码登录。没有创建生产管理员或员工账号。机器可读记录见 [release/v0.5.0.json](release/v0.5.0.json)。
 
 以下保留历史版本记录。
 
