@@ -1,8 +1,15 @@
 {
   "date": "2026-12-07",
-  "status": "source ready; Netlify project connection and live deployment pending",
+  "status": "public company-login entrance verified; authenticated business acceptance pending",
+  "site_url": "https://newtree1.netlify.app",
+  "site_name": "newtree1",
+  "site_id": "17fd9551-4583-41ff-be03-d8c1cb41e6ad",
+  "deployed_source_commit_from_owner_dashboard": "a0df7d8ad2c683e7e168c9fb7e4f2e26577df267",
+  "tested_code_commit": "309de02a08bd91489830c3a7f76667add0000283",
   "existing_site_changed": false,
-  "new_project_created": false,
+  "new_project_created": true,
+  "administrator_setup": "Owner screenshot confirms louis signed in as administrator; no production password was selected by automation.",
+  "site_access": "public entrance; company account required for business APIs",
   "production_data_migrated": false,
   "employee_chatgpt_accounts_required": false,
   "initial_admin_auth": "owner-configured random deployment key",
@@ -19,10 +26,27 @@
     "all_three_builds": "passed",
     "production_sdk_import": "passed"
   },
-  "production_verification": "Not performed: no authenticated Netlify project has been selected or provisioned.",
+  "production_verification": "Anonymous HTTPS requests, without cookies or platform identity, verified the public frontend and company-account protection. Owner screenshots show Published, migrations applied, server deployed and a signed-in administrator. No business record or employee account was created by automation.",
+  "anonymous_https_checks": {
+    "root": 200,
+    "platform_login_required": false,
+    "company_and_cloud_frontend_flags": true,
+    "staff_session": {"status": 200, "user": null, "setup_required": false, "can_setup": false},
+    "business_state": 401,
+    "employee_directory": 401,
+    "attachment_download_route": 401
+  },
+  "github_ci": {
+    "url": "https://github.com/LOUIS2490/NewTree/actions/runs/47949949332",
+    "status": "success",
+    "node": 75,
+    "windows_browser_groups": 101,
+    "linux_browser_groups": 101,
+    "linux_layout_checks": 14
+  },
   "deferred": [
-    "Connect the owner's Netlify account and new project",
-    "Verify actual Netlify Database and Blobs in the deployed project",
+    "Production employee role and task acceptance checks",
+    "Production attachment upload/download and device synchronization acceptance",
     "Migrate company business data and preserve employee IDs where required",
     "Real ERP label parsing"
   ]
