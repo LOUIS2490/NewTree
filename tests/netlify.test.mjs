@@ -10,6 +10,31 @@ import { cleanupUploads } from '../cloud-api.mjs';
 import { MemoryBlobStore, netlifyEnvironment, netlifyClient, netlifyAdmin, netlifyEmployee, netlifyTestKey, netlifyTestPassword } from './netlify-harness.mjs';
 const receipt = name => ({ supplier_name: name, store_number: 4, boxes: 10, pallets: 1, files: [] });
 
+test('four-character passwords work for initial admin, employee creation and reset; three characters are rejected', async () => {
+  const fixture = await netlifyEnvironment();
+  try {
+    const owner = netlifyClient(fixture.env);
+    assert.equal((await (await owner.call('session')).json()).password_min_length, 4);
+    const setup = { name: '测试管理员', username: 'boss', password: '482', setup_key: netlifyTestKey };
+    const shortSetup = await owner.call('setup', setup);
+    assert.equal(shortSetup.status, 400);
+    assert.match((await shortSetup.json()).error, /4–128/);
+    assert.equal((await owner.call('setup', { ...setup, password: '4826' })).status, 201);
+    const data = { name: '测试员工', username: 'four_char', role: 'receiving', password: '739' };
+    assert.equal((await owner.call('users', data)).status, 400);
+    const created = await owner.call('users', { ...data, password: '7391' });
+    assert.equal(created.status, 201);
+    const user = (await created.json()).user, worker = netlifyClient(fixture.env);
+    assert.equal((await worker.call('login', { username: user.username, password: '7391' })).status, 200);
+    assert.equal((await owner.call('reset-password', { id: user.id, password: '961' })).status, 400);
+    assert.equal((await worker.fetcher('/api/state')).status, 200);
+    assert.equal((await owner.call('reset-password', { id: user.id, password: '9615' })).status, 200);
+    assert.equal((await worker.fetcher('/api/state')).status, 401);
+    assert.equal((await worker.call('login', { username: user.username, password: '7391' })).status, 401);
+    assert.equal((await worker.call('login', { username: user.username, password: '9615' })).status, 200);
+  } finally { await fixture.close(); }
+});
+
 test('Netlify has cloud and company login build configuration, without a catch-all rewrite over APIs', async () => {
   const config = await readFile(new URL('../netlify.toml', import.meta.url), 'utf8');
   assert.match(config, /build:netlify/); assert.match(config, /dist\/netlify-public/); assert.match(config, /connect-src 'self'/);

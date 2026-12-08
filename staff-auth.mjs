@@ -2,6 +2,7 @@ import {must,textValue,ValidationError} from './model.mjs';
 import {NewTreePasswordKdf} from './vendor/password-kdf.mjs';
 
 export const STAFF_ROLES=['admin','receiving','driver'];
+export const STAFF_PASSWORD_MIN_LENGTH=4;
 const STAFF_SESSION_COOKIE='__Host-newtree_session',STAFF_SESSION_AGE=8*60*60*1000;
 const staffEncode=new TextEncoder();
 export class StaffError extends Error{constructor(status,message){super(message);this.status=status;}}
@@ -14,7 +15,7 @@ function staffRandom(){return staffHex(crypto.getRandomValues(new Uint8Array(32)
 function staffCookie(token,age=STAFF_SESSION_AGE){return `${STAFF_SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${Math.floor(age/1000)}`;}
 function staffToken(request){const matches=(request.headers.get('cookie')||'').split(';').map(v=>v.trim()).filter(v=>v.startsWith(STAFF_SESSION_COOKIE+'='));return matches.length===1?matches[0].slice(STAFF_SESSION_COOKIE.length+1):null;}
 function staffUsername(value){const name=textValue(value,'登录账号',40,true).toLowerCase();must(/^[a-z0-9][a-z0-9_.-]{2,39}$/.test(name),'账号需为 3–40 位英文字母、数字、点、下划线或短横线。');return name;}
-function staffPassword(value){must(typeof value==='string'&&[...value].length>=12&&[...value].length<=128,'密码需为 12–128 个字符。');return value;}
+function staffPassword(value){must(typeof value==='string'&&[...value].length>=STAFF_PASSWORD_MIN_LENGTH&&[...value].length<=128,`密码需为 ${STAFF_PASSWORD_MIN_LENGTH}–128 个字符。`);return value;}
 export async function hashStaffPassword(value){
  const password=staffPassword(value),salt=crypto.getRandomValues(new Uint8Array(16));
  const result=await NewTreePasswordKdf.pbkdf2Async(NewTreePasswordKdf.sha256,staffEncode.encode(password),salt,{c:600000,dkLen:32,asyncTick:10});
@@ -65,7 +66,7 @@ export async function handleStaffRoutes(request,env){
  if(request.method==='GET'&&path==='/api/staff/session'){
   const company=await getStaffCompany(db),context=company?await resolveStaffActor(request,env):null;
   const setup_key_required=!company&&env.STAFF_SETUP_MODE==='key'&&typeof env.STAFF_SETUP_SECRET==='string'&&env.STAFF_SETUP_SECRET.length>=32&&env.STAFF_SETUP_SECRET.length<=200;
-  return staffJson({user:context?.actor||null,setup_required:!company,can_setup:!company&&Boolean(await staffSetupOwner(request,env)),...(setup_key_required?{setup_key_required:true}:{})});
+  return staffJson({user:context?.actor||null,setup_required:!company,can_setup:!company&&Boolean(await staffSetupOwner(request,env)),password_min_length:STAFF_PASSWORD_MIN_LENGTH,...(setup_key_required?{setup_key_required:true}:{})});
  }
  if(request.method==='POST'&&path==='/api/staff/setup'){
   const data=await staffBody(request);
