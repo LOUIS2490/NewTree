@@ -1,6 +1,6 @@
 # NewTree 独立 Netlify 网站
 
-当前正式项目为 **newtree1**，网址为 [https://newtree1.netlify.app](https://newtree1.netlify.app)。已由所有者部署、建立管理员并开放公司登录入口；生产匿名请求已验证登录页可达，业务资料、员工名单和附件接口拒绝未登录访问。实际员工岗位操作、附件上传下载和跨设备同步仍待生产试用，旧资料没有自动迁移。
+当前正式项目为 **newtree1**，网址为 [https://newtree1.netlify.app](https://newtree1.netlify.app)。所有者已建立管理员并开放公司登录入口，反馈收货、照片、跨设备同步、司机任务和计时正常。生产只读检查确认登录保护仍有效、密码最低为 4 个字符；备份恢复的生产反馈仍待确认。旧资料没有自动迁移，真实 ERP 箱标对接仍未接入。日常操作见 [DAILY-USE.md](DAILY-USE.md)。
 
 以下为维护及以后新建项目的配置说明。日常员工登录不需要 ChatGPT 或 Netlify 账号。
 

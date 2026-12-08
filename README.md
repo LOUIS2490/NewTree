@@ -1,6 +1,8 @@
 # NEWTREE 三面板 · 公司账号版
 
-正式网址：[NewTree](https://newtree1.netlify.app)。独立 Netlify 网站已部署，管理员已由所有者本人建立，登录入口已公开；管理员和员工都无需 ChatGPT 或 Netlify 账号进行日常业务操作。已实测匿名访问业务记录、员工名单和附件均返回 401。实际员工权限、附件上传和手机电脑同步仍待生产试用；原资料没有自动迁移。配置和迁移说明见 [NETLIFY-DEPLOY.md](NETLIFY-DEPLOY.md)。
+正式网址：[NewTree](https://newtree1.netlify.app)。独立 Netlify 网站已部署，登录入口已公开；日常操作使用公司账号，无需 ChatGPT 或 Netlify 账号。密码最低 4 个字符。所有者已反馈收货权限、照片与跨设备同步、司机接单、计时和逐店完成正常；备份恢复的生产实测结果仍待确认。原资料没有自动迁移，真实 ERP 箱标对接留到后续。
+
+日常操作见 [DAILY-USE.md](DAILY-USE.md)，配置与迁移见 [NETLIFY-DEPLOY.md](NETLIFY-DEPLOY.md)。
 
 依据用户提供的 NEWTREE v75 三个代码摘录及共用页面样式，按本轮确认范围重新实现：
 
