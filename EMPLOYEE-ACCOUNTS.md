@@ -4,7 +4,7 @@
 
 ## 首次设置
 
-1. 当前正式网址为 [newtree1.netlify.app](https://newtree1.netlify.app)，所有者已完成管理员初始化。以后新建 Netlify 实例时，网站负责人先配置生产环境初始化密钥，再在「首次建立管理员账号」表单输入密钥、姓名、账号和密码；账号 3–40 位，密码至少 12 个字符。配置方法见 [NETLIFY-DEPLOY.md](NETLIFY-DEPLOY.md)。
+1. 当前正式网址为 [newtree1.netlify.app](https://newtree1.netlify.app)，所有者已完成管理员初始化。以后新建 Netlify 实例时，网站负责人先配置生产环境初始化密钥，再在「首次建立管理员账号」表单输入密钥、姓名、账号和密码；账号 3–40 位，密码至少 4 个字符。配置方法见 [NETLIFY-DEPLOY.md](NETLIFY-DEPLOY.md)。
 2. 登录后点页首「员工管理」，输入员工姓名、账号、初始密码，选择管理员、收货员或送货员岗位。
 3. 把员工账号和初始密码单独交给本人。员工直接在浏览器打开网址，用公司账号登录。
 
