@@ -1,4 +1,6 @@
-# NEWTREE 三面板 · 公司账号版 v0.5.0
+# NEWTREE 三面板 · 公司账号版
+
+独立 Netlify 部署已适配，支持在你自己的 Netlify 项目运行公司账号、云端记录与附件，无需 ChatGPT 登录。新项目尚待连接 Netlify 账号和上线验证，原网站继续保留。新建项目的构建参数、初始化与数据迁移见 [NETLIFY-DEPLOY.md](NETLIFY-DEPLOY.md)。
 
 依据用户提供的 NEWTREE v75 三个代码摘录及共用页面样式，按本轮确认范围重新实现：
 

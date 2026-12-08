@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-07",
+  "status": "source ready; Netlify project connection and live deployment pending",
+  "existing_site_changed": false,
+  "new_project_created": false,
+  "production_data_migrated": false,
+  "employee_chatgpt_accounts_required": false,
+  "initial_admin_auth": "owner-configured random deployment key",
+  "build_command": "npm run build:netlify",
+  "publish_directory": "dist/netlify-public",
+  "runtime": "Netlify Server, Node 24",
+  "database": "Netlify Database, PostgreSQL",
+  "attachments": "Netlify Blobs; isolated preview writes and production read-only fallback",
+  "local_checks": {
+    "existing_node_tests": 69,
+    "netlify_postgres_and_storage_tests": 6,
+    "netlify_chromium_employee_flow_groups": 13,
+    "netlify_browser_uncaught_errors": 0,
+    "all_three_builds": "passed",
+    "production_sdk_import": "passed"
+  },
+  "production_verification": "Not performed: no authenticated Netlify project has been selected or provisioned.",
+  "deferred": [
+    "Connect the owner's Netlify account and new project",
+    "Verify actual Netlify Database and Blobs in the deployed project",
+    "Migrate company business data and preserve employee IDs where required",
+    "Real ERP label parsing"
+  ]
+}
