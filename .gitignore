@@ -11,3 +11,4 @@ Browser-check.html
 *.ntbackup
 .DS_Store
 Thumbs.db
+.netlify/

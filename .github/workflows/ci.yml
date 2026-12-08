@@ -8,9 +8,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --test tests/*.test.mjs
       - run: node build.mjs
       - run: node cloud-build.mjs
+      - run: npm run build:netlify
   browser-acceptance:
     strategy:
       fail-fast: false
@@ -23,6 +25,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node build.mjs
       - name: Install isolated browser test tools
         working-directory: browser-tests
@@ -42,6 +45,12 @@ jobs:
           node browser-tests/cloud.mjs
       - name: Test company login, employee permissions and timed driver tasks
         run: node browser-tests/employees.mjs
+      - name: Test independent Netlify login and Postgres-backed employee flows
+        env:
+          NEWTREE_TEST_NETLIFY: '1'
+        run: |
+          npm run build:netlify
+          node browser-tests/employees.mjs
       - name: Inspect three-panel layouts
         if: runner.os == 'Linux'
         run: node browser-tests/visual-review.mjs --verify-layout

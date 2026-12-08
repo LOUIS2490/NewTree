@@ -37,7 +37,15 @@ async function staffBody(request){
  try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw new StaffError(400,'账号资料格式无效。');}
 }
 export async function getStaffCompany(db){return staffSql(db,'SELECT * FROM nt_company WHERE id=1').first();}
-async function staffSetupOwner(request,db){const id=request.headers.get('oai-authenticated-user-id');return id&&id.length<=200&&await staffSql(db,'SELECT owner FROM nt_spaces WHERE owner=?',id).first()?id:null;}
+async function staffSetupOwner(request,env,data=null){
+ if(env.STAFF_SETUP_MODE==='key'){
+  const secret=env.STAFF_SETUP_SECRET;
+  if(typeof secret!=='string'||secret.length<32||secret.length>200||typeof data?.setup_key!=='string'||data.setup_key.length>200)return null;
+  const actual=await staffDigest(data.setup_key),expected=await staffDigest(secret);let difference=0;for(let n=0;n<actual.length;n++)difference|=actual.charCodeAt(n)^expected.charCodeAt(n);
+  return difference===0?'newtree-company':null;
+ }
+ const id=request.headers.get('oai-authenticated-user-id');return id&&id.length<=200&&await staffSql(env.DB,'SELECT owner FROM nt_spaces WHERE owner=?',id).first()?id:null;
+}
 export async function resolveStaffActor(request,env){
  const company=await getStaffCompany(env.DB);if(!company)return null;
  const token=staffToken(request);if(!token||!/^[0-9a-f]{64}$/.test(token))return null;
@@ -56,12 +64,15 @@ export async function handleStaffRoutes(request,env){
  const db=env.DB;
  if(request.method==='GET'&&path==='/api/staff/session'){
   const company=await getStaffCompany(db),context=company?await resolveStaffActor(request,env):null;
-  return staffJson({user:context?.actor||null,setup_required:!company,can_setup:!company&&Boolean(await staffSetupOwner(request,db))});
+  const setup_key_required=!company&&env.STAFF_SETUP_MODE==='key'&&typeof env.STAFF_SETUP_SECRET==='string'&&env.STAFF_SETUP_SECRET.length>=32&&env.STAFF_SETUP_SECRET.length<=200;
+  return staffJson({user:context?.actor||null,setup_required:!company,can_setup:!company&&Boolean(await staffSetupOwner(request,env)),...(setup_key_required?{setup_key_required:true}:{})});
  }
  if(request.method==='POST'&&path==='/api/staff/setup'){
-  const owner=await staffSetupOwner(request,db);staffRequire(owner,'首次管理员设置仅供当前站点所有者操作。',403);staffRequire(!await getStaffCompany(db),'管理员已建立，请使用账号密码登录。',409);
-  const data=await staffBody(request),username=staffUsername(data.username),name=textValue(data.name,'姓名',80,true),password=await hashStaffPassword(data.password),id=crypto.randomUUID(),now=new Date().toISOString();
-  try{await db.batch([staffSql(db,'INSERT INTO nt_company (id,space_owner,setup_identity,created_at) VALUES (1,?,?,?)',owner,owner,now),staffSql(db,"INSERT INTO nt_staff_users (id,username,name,password_hash,role,active,auth_version,created_at) VALUES (?,?,?,?,'admin',1,1,?)",id,username,name,password,now)]);}catch{throw new StaffError(409,'管理员设置已被其他页面完成，请登录。');}
+  const data=await staffBody(request);
+  if(env.STAFF_SETUP_MODE==='key')await staffThrottle(db,`setup:${request.headers.get('cf-connecting-ip')||'unknown'}`,10);
+  const owner=await staffSetupOwner(request,env,data);staffRequire(owner,env.STAFF_SETUP_MODE==='key'?'初始化密钥不正确，或网站尚未完成初始化配置。':'首次管理员设置仅供当前站点所有者操作。',403);staffRequire(!await getStaffCompany(db),'管理员已建立，请使用账号密码登录。',409);
+  const username=staffUsername(data.username),name=textValue(data.name,'姓名',80,true),password=await hashStaffPassword(data.password),id=crypto.randomUUID(),now=new Date().toISOString();
+  try{await db.batch([...(env.STAFF_SETUP_MODE==='key'?[staffSql(db,'INSERT OR IGNORE INTO nt_spaces (owner) VALUES (?)',owner)]:[]),staffSql(db,'INSERT INTO nt_company (id,space_owner,setup_identity,created_at) VALUES (1,?,?,?)',owner,env.STAFF_SETUP_MODE==='key'?'deployment-key':owner,now),staffSql(db,"INSERT INTO nt_staff_users (id,username,name,password_hash,role,active,auth_version,created_at) VALUES (?,?,?,?,'admin',1,1,?)",id,username,name,password,now)]);}catch{throw new StaffError(409,'管理员设置已被其他页面完成，请登录。');}
   const user=await staffSql(db,'SELECT * FROM nt_staff_users WHERE id=?',id).first();return staffJson({user:staffPublic(user)},201,{'Set-Cookie':staffCookie(await staffSession(db,user))});
  }
  if(request.method==='POST'&&path==='/api/staff/login'){
