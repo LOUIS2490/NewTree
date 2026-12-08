@@ -1,11 +1,18 @@
 {
   "date": "2026-12-07",
-  "status": "public company-login entrance verified; authenticated business acceptance pending",
+  "last_updated": "2026-12-08",
+  "status": "core production flows confirmed by owner; backup acceptance awaiting confirmation",
   "site_url": "https://newtree1.netlify.app",
   "site_name": "newtree1",
   "site_id": "17fd9551-4583-41ff-be03-d8c1cb41e6ad",
-  "deployed_source_commit_from_owner_dashboard": "a0df7d8ad2c683e7e168c9fb7e4f2e26577df267",
-  "tested_code_commit": "309de02a08bd91489830c3a7f76667add0000283",
+  "deployed_code_commit": "7b1ae641521fd8d9451500a61b7543ec6605f768",
+  "tested_code_commit": "63050899ea2e27caf7d90a0fa3500eaa16f11b46",
+  "password_minimum_characters": 4,
+  "owner_reported_acceptance": {
+    "receiving_permissions_and_photo_device_sync": "confirmed normal by owner after the guided production test",
+    "driver_assignment_acceptance_timing_and_ordered_completion": "confirmed normal by owner after the guided production test",
+    "backup_restore": "awaiting owner confirmation"
+  },
   "existing_site_changed": false,
   "new_project_created": true,
   "administrator_setup": "Owner screenshot confirms louis signed in as administrator; no production password was selected by automation.",
@@ -20,8 +27,8 @@
   "attachments": "Netlify Blobs; isolated preview writes and production read-only fallback",
   "local_checks": {
     "existing_node_tests": 69,
-    "netlify_postgres_and_storage_tests": 6,
-    "netlify_chromium_employee_flow_groups": 13,
+    "netlify_postgres_and_storage_tests": 7,
+    "netlify_chromium_employee_flow_groups": 14,
     "netlify_browser_uncaught_errors": 0,
     "all_three_builds": "passed",
     "production_sdk_import": "passed"
@@ -31,22 +38,21 @@
     "root": 200,
     "platform_login_required": false,
     "company_and_cloud_frontend_flags": true,
-    "staff_session": {"status": 200, "user": null, "setup_required": false, "can_setup": false},
+    "staff_session": {"status": 200, "user": null, "setup_required": false, "can_setup": false, "password_min_length": 4},
     "business_state": 401,
     "employee_directory": 401,
     "attachment_download_route": 401
   },
   "github_ci": {
-    "url": "https://github.com/LOUIS2490/NewTree/actions/runs/47949949332",
+    "url": "https://github.com/LOUIS2490/NewTree/actions/runs/47969856997",
     "status": "success",
-    "node": 75,
-    "windows_browser_groups": 101,
-    "linux_browser_groups": 101,
+    "node": 76,
+    "windows_browser_groups": 103,
+    "linux_browser_groups": 103,
     "linux_layout_checks": 14
   },
   "deferred": [
-    "Production employee role and task acceptance checks",
-    "Production attachment upload/download and device synchronization acceptance",
+    "Owner confirmation of production backup restore",
     "Migrate company business data and preserve employee IDs where required",
     "Real ERP label parsing"
   ]
