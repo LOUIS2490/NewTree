@@ -1,6 +1,8 @@
 # NewTree 独立 Netlify 网站
 
-此版本把网页、公司账号接口、业务数据库和附件存储部署到你自己的 Netlify 项目。管理员和员工都无需 ChatGPT 账号。当前代码已准备；新的 Netlify 项目和线上数据尚未建立，不把本地验证当作已上线。
+当前正式项目为 **newtree1**，网址为 [https://newtree1.netlify.app](https://newtree1.netlify.app)。已由所有者部署、建立管理员并开放公司登录入口；生产匿名请求已验证登录页可达，业务资料、员工名单和附件接口拒绝未登录访问。实际员工岗位操作、附件上传下载和跨设备同步仍待生产试用，旧资料没有自动迁移。
+
+以下为维护及以后新建项目的配置说明。日常员工登录不需要 ChatGPT 或 Netlify 账号。
 
 ## 新建项目
 
@@ -8,7 +10,7 @@
 2. 允许 Netlify 访问 `LOUIS2490/NewTree`，选择该仓库。使用已经包含本版变更的分支；合并后选择 `main`。
 3. 项目名可填 `NewTree`；Netlify 会检查网址名称是否可用，不会覆盖原参考网站。
 4. 构建命令为 `npm run build:netlify`，发布目录为 `dist/netlify-public`，Node 版本为 `24`。仓库里的 `netlify.toml` 已提供这些设置。
-5. 在项目环境变量中添加 **`NEWTREE_SETUP_KEY`**，值使用 32–200 个字符的随机密钥。设置为仅生产环境的服务器运行时使用。不要把密钥提交到 GitHub；它是首次初始化凭据，不是员工密码。
+5. 在项目环境变量中添加 **`NEWTREE_SETUP_KEY`**，Scopes 选择包含 **Functions** 的范围，Production 保存 32–200 个字符的随机密钥。仅创建变量名、列表显示 `0 values in 0 deploy contexts` 时尚未配置成功；应确认 Production 实际有值，保存后重新部署并等待新的 **Published**。被取消的部署不会替换原成功版本。不要把密钥提交到 GitHub；它是首次初始化凭据，不是员工密码。
 6. 首次部署成功后，检查项目的 **Database** 和 **Server** 页面。数据库按 `netlify/database/migrations` 中的 SQL 自动建立，附件保存在该项目的 Netlify Blobs 中。若数据库未建立，可到 **Data & Storage → Database** 创建后重新部署。
 
 依照 Netlify 当前文档，Database 及 Server 需要支持 credits 的套餐；Server 当前处于 Early Access，适合低流量生产使用。数据库计算、网站请求和附件流量会消耗相应额度。启用前应检查你的实际套餐与额度，不承诺全部免费。没有在你的账号中开通付费项目或更改套餐。

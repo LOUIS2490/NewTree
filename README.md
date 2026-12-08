@@ -1,6 +1,6 @@
 # NEWTREE 三面板 · 公司账号版
 
-独立 Netlify 部署已适配，支持在你自己的 Netlify 项目运行公司账号、云端记录与附件，无需 ChatGPT 登录。新项目尚待连接 Netlify 账号和上线验证，原网站继续保留。新建项目的构建参数、初始化与数据迁移见 [NETLIFY-DEPLOY.md](NETLIFY-DEPLOY.md)。
+正式网址：[NewTree](https://newtree1.netlify.app)。独立 Netlify 网站已部署，管理员已由所有者本人建立，登录入口已公开；管理员和员工都无需 ChatGPT 或 Netlify 账号进行日常业务操作。已实测匿名访问业务记录、员工名单和附件均返回 401。实际员工权限、附件上传和手机电脑同步仍待生产试用；原资料没有自动迁移。配置和迁移说明见 [NETLIFY-DEPLOY.md](NETLIFY-DEPLOY.md)。
 
 依据用户提供的 NEWTREE v75 三个代码摘录及共用页面样式，按本轮确认范围重新实现：
 
@@ -16,7 +16,7 @@
 
 日常使用以 Chrome 为主。资料与附件直接保存云端；员工通过公司账号访问同一家公司资料，服务器按岗位授权。首次管理员设置和员工管理见 [EMPLOYEE-ACCOUNTS.md](EMPLOYEE-ACCOUNTS.md)。
 
-[打开 NewTree 网页试用版](https://newtree-operations-louis2490.lcm2004924.chatgpt.site)。公司账号版沿用此 HTTPS 地址。平台访问范围与公司登录是两层设置；员工独立访问前需开放网站入口，最新部署和开放状态见发布记录。
+[打开 NewTree 公司系统](https://newtree1.netlify.app)。入口已公开，资料仍须通过公司账号登录并按岗位授权。生产验证范围见 [release/netlify-ready.json](release/netlify-ready.json)。原 ChatGPT Site 版本保留作历史部署，不作为当前员工入口。
 
 旧资料不自动上传或删除。原网址中的旧本机资料，可在同步页底部「备份与恢复 → 下载此浏览器旧备份」导出，再选择该文件恢复到服务器；旧文件位置的资料先在原离线版导出。迁移步骤见 [WEB-TRIAL.md](WEB-TRIAL.md)。独立离线网页继续只保存本机资料。
 
