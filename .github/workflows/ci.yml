@@ -51,6 +51,8 @@ jobs:
         run: |
           npm run build:netlify
           node browser-tests/employees.mjs
+      - name: Test counting assignment, notifications, publication timing and completion
+        run: node browser-tests/counting.mjs
       - name: Inspect three-panel layouts
         if: runner.os == 'Linux'
         run: node browser-tests/visual-review.mjs --verify-layout

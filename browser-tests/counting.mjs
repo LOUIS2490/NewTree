@@ -1,0 +1,45 @@
+import {chromium,devices} from 'playwright';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import path from 'node:path';
+const root=fileURLToPath(new URL('../',import.meta.url)),origin='http://127.0.0.1:4196',output=path.join(root,'browser-results');
+const server=spawn(process.execPath,['browser-tests/netlify-server.mjs'],{cwd:root,env:{...process.env,PORT:'4196'},stdio:['ignore','pipe','pipe'],windowsHide:true});
+let logs='',browser;server.stdout.on('data',v=>logs+=v);server.stderr.on('data',v=>logs+=v);
+const report={checks:[],errors:[]},mark=title=>{report.checks.push(title);console.log('COUNTING PASS: '+title);};
+async function idle(page){await page.waitForFunction(()=>document.getElementById('app')?.getAttribute('aria-busy')!=='true');}
+async function state(page){return page.evaluate(async()=>{const response=await fetch('/api/state');assertResponse(response);return response.json();function assertResponse(r){if(!r.ok)throw Error('State '+r.status);}});}
+async function login(page,username){await page.goto(origin);await page.locator('#employeeUsername').fill(username);await page.locator('#employeePassword').fill('4826');await page.locator('#employeeLoginForm button[type="submit"]').click();await page.locator('.employee-account').waitFor();}
+async function addUser(page,username,name){const form=page.locator('#employeeAddForm');await form.locator('[name="name"]').fill(name);await form.locator('[name="username"]').fill(username);await form.locator('[name="role"]').selectOption('counter');await form.locator('[name="password"]').fill('4826');await form.locator('button[type="submit"]').click();await page.locator('.employee-item').filter({hasText:username}).waitFor();}
+try{
+ for(let n=0;;n++){try{if((await fetch(origin)).ok)break;}catch{}if(server.exitCode!==null||n>150)throw Error(logs||'Server unavailable');await new Promise(resolve=>setTimeout(resolve,100));}
+ await mkdir(output,{recursive:true});browser=await chromium.launch({headless:true});
+ const ownerContext=await browser.newContext({viewport:{width:1440,height:1000}}),admin=await ownerContext.newPage();
+ admin.setDefaultTimeout(30000);admin.on('pageerror',error=>report.errors.push(error.message));
+ await admin.goto(origin);await admin.locator('#employeeSetupKey').fill('TEST-ONLY-SETUP-KEY-DO-NOT-USE-IN-PRODUCTION-2026');await admin.locator('#employeeName').fill('管理员');await admin.locator('#employeeUsername').fill('boss');await admin.locator('#employeePassword').fill('4826');await admin.locator('#employeePasswordAgain').fill('4826');await admin.locator('#employeeLoginForm button[type="submit"]').click();await admin.locator('#receiptForm').waitFor();
+ await admin.locator('[data-member-action="users"]').click();await addUser(admin,'counter_a','点货员甲');await addUser(admin,'counter_b','点货员乙');await admin.locator('[data-member-action="close-users"]').click();await idle(admin);
+ mark('admin creates dedicated counting employee accounts using four-character passwords');
+ const phoneContext=await browser.newContext({...devices['Pixel 7'],acceptDownloads:true}),worker=await phoneContext.newPage(),otherContext=await browser.newContext(),other=await otherContext.newPage();
+ for(const page of [worker,other]){page.setDefaultTimeout(30000);page.on('pageerror',error=>report.errors.push(error.message));}
+ await login(worker,'counter_a');await worker.locator('.counting-page').waitFor();await login(other,'counter_b');assert.equal(await worker.locator('[data-action="navigate"]').count(),1);assert.equal(await worker.locator('#receiptForm').count(),0);assert.equal(await worker.locator('[data-member-action="users"]').count(),0);
+ await admin.locator('#supplier').fill('GO 点货测试');await admin.locator('#store').selectOption('4');await admin.locator('#boxes').fill('10');await admin.locator('#pallets').fill('1');await admin.locator('#documentsInput').setInputFiles({name:'invoice.pdf',mimeType:'application/pdf',buffer:Buffer.from('Counting task attachment')});await admin.locator('#receiptForm button[type="submit"]').click();await idle(admin);
+ await admin.locator('[data-action="navigate"][data-page="orders"]').click();await idle(admin);const row=admin.locator('#orderTableBody tr').filter({hasText:'GO 点货测试'});await row.locator('[data-counting-assignee]').selectOption({label:'点货员甲 · counter_a'});await row.locator('[data-action="publish-counting"]').click();await idle(admin);await row.locator('.counting-order-status').filter({hasText:'点货中'}).waitFor();
+ const published=(await state(admin)).receipts.find(r=>r.supplier_name==='GO 点货测试'),task=published.counting_task;assert.equal(task.status,'in_progress');assert.equal(task.completed_at,null);assert.equal(await row.locator('[data-action="publish-counting"]').count(),0);
+ mark('admin publishes from the existing order row to one employee; timing starts immediately and a second publication is unavailable');
+ await worker.locator('[data-counting-task]').waitFor();await worker.locator('.employee-task-notice').filter({hasText:'1 项'}).waitFor();assert.match(await worker.title(),/^\(1\)/);assert.equal(await worker.locator('[data-action="accept-task"]').count(),0);assert.equal((await state(worker)).receipts[0].counting_task.published_at,task.published_at);
+ await worker.waitForFunction(()=>[...document.querySelectorAll('[data-task-start]')].some(node=>node.textContent!=='00:00:00'));assert.equal((await state(other)).receipts.length,0);assert.equal(await other.locator('[data-counting-task]').count(),0);
+ mark('online assigned employee receives an automatic in-app reminder and running timer; other employees do not see this order');
+ await worker.locator('[data-action="detail"]').click();assert.equal(await worker.locator('[data-action="edit-receipt"]').count(),0);assert.equal(await worker.locator('[data-action="delete-receipt"]').count(),0);const download=worker.waitForEvent('download');await worker.locator('#modal [data-action="download"]').click();assert.equal((await download).suggestedFilename(),'invoice.pdf');await worker.locator('#modal [data-action="close-dialog"]').click();
+ const forbidden=await other.evaluate(async id=>(await fetch('/api/files/'+id)).status,published.files[0].id);assert.equal(forbidden,403);
+ await worker.reload();await worker.locator('[data-action="complete-counting"]').waitFor();assert.equal((await state(worker)).receipts[0].counting_task.published_at,task.published_at);await worker.locator('.employee-task-notice').waitFor();
+ mark('assigned employee can read the original attachment but cannot edit or delete; reloading retains the publication time and pending reminder');
+ await admin.locator('[data-member-action="users"]').click();const staff=admin.locator('.employee-item').filter({hasText:'counter_a'});await staff.locator('[name="active"]').selectOption('0');await staff.locator('.employee-edit button[type="submit"]').click();await staff.locator('[data-employee-error]').filter({hasText:'进行中点货'}).waitFor();await admin.locator('[data-member-action="close-users"]').click();await idle(admin);
+ worker.once('dialog',dialog=>dialog.accept());await worker.locator('[data-action="complete-counting"]').click();await idle(worker);await worker.locator('.task-state').filter({hasText:'已完成'}).waitFor();const done=(await state(worker)).receipts[0].counting_task;assert.equal(done.published_at,task.published_at);assert.ok(done.completed_at>=task.published_at);assert.equal(await worker.locator('.employee-task-notice').count(),0);assert.equal(await worker.locator('[data-action="complete-counting"]').count(),0);
+ await row.locator('.counting-order-status').filter({hasText:'点货完成'}).waitFor();assert.match(await row.locator('.counting-order-status').innerText(),/完成/);await worker.reload();await worker.locator('.task-state').filter({hasText:'已完成'}).waitFor();assert.deepEqual((await state(worker)).receipts[0].counting_task,done);
+ mark('an active assignee cannot be disabled; completion stops server timing, updates the administrator and survives reopening');
+ await admin.screenshot({path:path.join(output,'counting-admin-desktop.png'),fullPage:true});await worker.screenshot({path:path.join(output,'counting-worker-phone.png'),fullPage:true});
+ await admin.setViewportSize({width:390,height:844});await admin.locator('#orderCards .counting-order-status').filter({hasText:'点货完成'}).waitFor();await admin.screenshot({path:path.join(output,'counting-admin-phone.png'),fullPage:true});
+ for(const page of [admin,worker,other])assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(report.errors,[]);mark('administrator and employee layouts fit mobile and desktop without uncaught browser errors');
+}catch(error){report.failure=error.stack;console.error(error);process.exitCode=1;}
+finally{await mkdir(output,{recursive:true});await writeFile(path.join(output,'counting-report.json'),JSON.stringify(report,null,2));await browser?.close();server.kill();}

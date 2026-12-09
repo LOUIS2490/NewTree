@@ -1,5 +1,6 @@
 import { must, textValue, receiptRecord, deliveryRecord, plateRecord, fileMetadata, chileDate } from './model.mjs';
 import { validateDeliveryTask } from './delivery-task.mjs';
+import { validateCountingTask } from './counting-task.mjs';
 
 export const BACKUP_LIMIT = 512 * 1024 * 1024;
 export const BACKUP_MANIFEST_LIMIT = 16 * 1024 * 1024;
@@ -37,6 +38,7 @@ function validateSnapshot(input, requireBlobs) {
     identity(row.id); dateValue(row.created_at); dateValue(row.updated_at);
     must(Number.isSafeInteger(row.revision) && row.revision >= 1, '备份中的收货记录版本无效。');
     const clean = { ...receiptRecord(row, { ...row, revision:row.revision-1 }), updated_at:row.updated_at };
+    if(Object.hasOwn(row,'counting_task'))clean.counting_task=validateCountingTask(row.counting_task);
     for (const meta of clean.files) {
       identity(meta.id);
       const checked = { ...fileMetadata({ name:meta.original_name, size:meta.size_bytes, type:meta.mime_type }, meta.kind), id:meta.id };

@@ -1,5 +1,5 @@
 const employeeEscape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-export const EMPLOYEE_ROLE_NAMES={admin:'管理员',receiving:'收货员',driver:'送货员'};
+export const EMPLOYEE_ROLE_NAMES={admin:'管理员',receiving:'收货员',counter:'点货员',driver:'送货员'};
 export class EmployeeAccess{
  constructor({onReady,onSignedOut,onChanged,canLeave=()=>true}){this.onReady=onReady;this.onSignedOut=onSignedOut;this.onChanged=onChanged;this.canLeave=canLeave;this.user=null;this.members=[];this.busy=false;this.dialog=null;
   this.authChannel=null;this.syncingAuth=false;try{if(typeof BroadcastChannel!=='undefined'){this.authChannel=new BroadcastChannel('newtree-company-auth-v1');this.authChannel.onmessage=()=>{void this.synchronizeAuth();};}}catch{}
@@ -11,7 +11,7 @@ export class EmployeeAccess{
  async loadMembers(){this.members=this.user?.role==='admin'?(await this.api('users')).users:[];}
  async synchronizeAuth(){if(this.syncingAuth)return;this.syncingAuth=true;this.user=null;this.members=[];this.dialog?.close();this.dialog?.replaceChildren();try{await this.onSignedOut();if(await this.start())await this.onReady();}catch(error){this.loginPage();const node=document.querySelector('[data-employee-error]');if(node)node.textContent=error.message;}finally{this.syncingAuth=false;}}
  async expired(){if(!this.user||this.syncingAuth)return;this.syncingAuth=true;this.user=null;this.members=[];this.dialog?.close();this.dialog?.replaceChildren();try{await this.onSignedOut();this.loginPage();const node=document.querySelector('[data-employee-error]');if(node)node.textContent='登录已失效，请重新登录。已保存资料和任务计时仍保留。';this.authChannel?.postMessage({changed:true});}finally{this.syncingAuth=false;}}
- canPage(page){return this.user?.role==='admin'||this.user?.role==='receiving'&&['receiving','orders'].includes(page)||this.user?.role==='driver'&&page==='delivery';}
+ canPage(page){return this.user?.role==='admin'||this.user?.role==='receiving'&&['receiving','orders'].includes(page)||this.user?.role==='counter'&&page==='orders'||this.user?.role==='driver'&&page==='delivery';}
  canEditReceipt(record){return this.user?.role==='admin'||this.user?.role==='receiving'&&record.created_by===this.user.id;}
  header(){return `<div class="employee-account"><span>${employeeEscape(this.user?.name)} · ${EMPLOYEE_ROLE_NAMES[this.user?.role]||''}</span>${this.user?.role==='admin'?'<button class="view" type="button" data-member-action="users">员工管理</button>':''}<button class="view" type="button" data-member-action="logout">退出登录</button></div>`;}
  loginPage(session={}){

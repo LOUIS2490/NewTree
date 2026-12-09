@@ -69,6 +69,8 @@ export class RemoteRepository {
   savePlate(value){return this.write('save-plate',{input:{value}});}
   assignTask(id,driver_account_id,task_revision=null){return this.write('assign-task',{input:{id,driver_account_id,task_revision}});}
   taskAction(id,action,task_revision,details={}){return this.write('task-action',{input:{id,action,task_revision,...details}});}
+  publishCountingTask(id,counter_account_id,receipt_revision){return this.write('publish-counting',{input:{id,counter_account_id,receipt_revision}});}
+  completeCountingTask(id,task_id){return this.write('complete-counting',{input:{id,task_id}});}
   async restoreBackup(plan){
     const checked=validateBackupSnapshot(plan.result),current=await this.state(true),oldFiles=new Set(current.files.map(row=>row.id));
     must(Number.isSafeInteger(plan.cloud_revision)&&current.cloud_revision===plan.cloud_revision,'校验后服务器资料已变化，请重新选择备份并核对。');

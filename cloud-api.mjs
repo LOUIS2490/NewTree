@@ -2,6 +2,7 @@ import { receiptRecord, deliveryRecord, plateRecord, fileMetadata, FILE_LIMIT, V
 import { BACKUP_STORES, backupState, validateSnapshotMetadata } from './backup.mjs';
 import { handleStaffRoutes,resolveStaffActor,StaffError } from './staff-auth.mjs';
 import { createDeliveryTask,advanceDeliveryTask } from './delivery-task.mjs';
+import { createCountingTask,completeCountingTask } from './counting-task.mjs';
 
 const JSON_LIMIT=16*1024*1024, STATE_LIMIT=6*1024*1024, DAY=86400000;
 const encoder=new TextEncoder();
@@ -51,7 +52,7 @@ async function upload(request,env,owner){
 }
 async function mutate(request,env,owner,context=null){
   const body=await readJson(request),id=uuid(body.operation_id),hash=await sha256(encoder.encode(JSON.stringify(body))),actor=context?.actor;
-  if(actor){const allowed=actor.role==='admin'?['save-receipt','delete-receipt','save-delivery','delete-delivery','save-plate','restore','assign-task']:actor.role==='receiving'?['save-receipt']:['task-action'];check(allowed.includes(body.action),'当前岗位没有这项操作权限。',403);}
+  if(actor){const allowed=actor.role==='admin'?['save-receipt','delete-receipt','save-delivery','delete-delivery','save-plate','restore','assign-task','publish-counting']:actor.role==='receiving'?['save-receipt']:actor.role==='counter'?['complete-counting']:actor.role==='driver'?['task-action']:[];check(allowed.includes(body.action),'当前岗位没有这项操作权限。',403);}
   const previous=await operation(env.DB,owner,id,hash,actor);if(previous)return json(previous);
   const {state,revision}=await load(env.DB,owner),before=publicState(state);let next=structuredClone(state),result;
   const input=body.input;
@@ -66,7 +67,19 @@ async function mutate(request,env,owner,context=null){
     for(const meta of record.files)if(!old.has(meta.id)){check(!next.files.some(f=>f.id===meta.id),'附件编号已存在。',409);next.files.push({...meta,owner_id:record.id});}result=record;
   }else if(body.action==='delete-receipt'){
     const existing=state.receipts.find(r=>r.id===identifier(input.id));check(existing?.revision===body.revision,'记录已变化，请重新打开后再删除。',409);
+    check(existing.counting_task?.status!=='in_progress','这单货正在点货，完成任务后才能删除。',409);
     next.receipts=next.receipts.filter(r=>r.id!==input.id);next.files=next.files.filter(f=>f.owner_id!==input.id);result=true;
+  }else if(body.action==='publish-counting'){
+    check(actor?.role==='admin','只有管理员可以发布点货任务。',403);
+    const record=next.receipts.find(row=>row.id===identifier(input.id));check(record,'收货订单不存在。',404);
+    check(record.revision===input.receipt_revision,'订单已更新，请刷新后再发布。',409);check(!record.counting_task,'这单货已安排点货，不能重复发布。',409);
+    const counter=await stmt(env.DB,"SELECT id,name,role,active FROM nt_staff_users WHERE id=? AND role='counter' AND active=1",identifier(input.counter_account_id)).first();check(counter,'请选择已启用的点货员账号。');
+    record.counting_task=createCountingTask(actor,{...counter,active:true});record.revision++;record.updated_at=record.counting_task.published_at;result=record;
+  }else if(body.action==='complete-counting'){
+    const record=next.receipts.find(row=>row.id===identifier(input.id));check(record?.counting_task,'点货任务不存在。',404);
+    check(record.counting_task.assignee_id===actor?.id,'只能完成分配给自己的点货任务。',403);
+    const repeated=record.counting_task.status==='completed';record.counting_task=completeCountingTask(record.counting_task,actor,input.task_id);
+    if(!repeated){record.revision++;record.updated_at=record.counting_task.completed_at;}result={receipt:record,repeated};
   }else if(body.action==='save-delivery'){
     let driver=null;if(actor){driver=await stmt(env.DB,"SELECT id,name,role,active FROM nt_staff_users WHERE id=? AND role='driver' AND active=1",identifier(input.driver_account_id)).first();check(driver,'请选择已启用的送货员账号。');}
     const record={...deliveryRecord({...input,...(driver?{driver_name:driver.name}:{})}),id:uuid(input.id)};check(!state.deliveries.some(r=>r.id===record.id||r.number_key===record.number_key),'送货单编号已存在，请重新核对。',409);if(driver)record.task=createDeliveryTask(record,actor,{...driver,active:true});next.deliveries.push(record);result=record;
@@ -81,7 +94,7 @@ async function mutate(request,env,owner,context=null){
     const record={...plateRecord(input.value),id:uuid(input.id)};check(!state.plates.some(r=>r.id===record.id||r.plate_key===record.plate_key),'车牌已存在。',409);next.plates.push(record);result=record;
   }else if(body.action==='restore'){
     check(body.cloud_revision===revision&&body.expected===backupState(before),'校验后服务器资料已变化，请重新选择备份并核对。',409);
-    next=validateSnapshotMetadata(body.result);ensureAppendOnly(before,next);if(actor){const assigned=[...new Set(next.deliveries.filter(row=>row.task?.status==='in_progress').map(row=>row.task.assignee_id))];const users=assigned.length?(await stmt(env.DB,"SELECT id FROM nt_staff_users WHERE active=1 AND role='driver' AND id IN (SELECT value FROM json_each(?))",JSON.stringify(assigned)).all()).results:[];check(users.length===assigned.length,'备份含无法关联到当前有效司机的进行中任务，请先核对员工账号。');}result=Object.fromEntries(BACKUP_STORES.map(name=>[name,next[name].length-state[name].length]));
+    next=validateSnapshotMetadata(body.result);ensureAppendOnly(before,next);if(actor){for(const [rows,key,role,label] of [[next.deliveries,'task','driver','司机'],[next.receipts,'counting_task','counter','点货员']]){const assigned=[...new Set(rows.filter(row=>row[key]?.status==='in_progress').map(row=>row[key].assignee_id))];const users=assigned.length?(await stmt(env.DB,'SELECT id FROM nt_staff_users WHERE active=1 AND role=? AND id IN (SELECT value FROM json_each(?))',role,JSON.stringify(assigned)).all()).results:[];check(users.length===assigned.length,`备份含无法关联到当前有效${label}的进行中任务，请先核对员工账号。`);}}result=Object.fromEntries(BACKUP_STORES.map(name=>[name,next[name].length-state[name].length]));
   }else throw new ApiError(400,'操作类型无效。');
   const validated=validateSnapshotMetadata(publicState(next));
   check(encoder.encode(JSON.stringify(validated)).length<=STATE_LIMIT,'当前云端版本最多保存 6 MB 记录信息（不含附件原件）。请先导出备份并联系维护人员扩容。',413);
@@ -104,7 +117,8 @@ async function mutate(request,env,owner,context=null){
   const response={result,revision:revision+1},token=crypto.randomUUID(),now=Date.now(),db=env.DB;
   const guard='EXISTS (SELECT 1 FROM nt_spaces WHERE owner=? AND write_token=?)';
   const actorGuard=actor?' AND EXISTS (SELECT 1 FROM nt_staff_users member JOIN nt_staff_sessions session ON session.user_id=member.id WHERE member.id=? AND member.active=1 AND member.auth_version=? AND member.role=? AND session.token_hash=? AND session.auth_version=member.auth_version AND session.expires>?)':'';
-  const statements=[stmt(db,"UPDATE nt_spaces SET revision=revision+1,write_token=? WHERE owner=? AND revision=? AND (SELECT COUNT(*) FROM nt_uploads WHERE owner=? AND token IN (SELECT value FROM json_each(?)) AND status='ready' AND expires>?)=?"+actorGuard,token,owner,revision,owner,JSON.stringify(tokens),now,tokens.length,...(actor?[actor.id,context.authVersion,actor.role,context.sessionHash,now]:[])),stmt(db,`DELETE FROM nt_records WHERE owner=? AND ${guard}`,owner,owner,token)];
+  const assigneeGuard=body.action==='publish-counting'?" AND EXISTS (SELECT 1 FROM nt_staff_users WHERE id=? AND active=1 AND role='counter')":'';
+  const statements=[stmt(db,"UPDATE nt_spaces SET revision=revision+1,write_token=? WHERE owner=? AND revision=? AND (SELECT COUNT(*) FROM nt_uploads WHERE owner=? AND token IN (SELECT value FROM json_each(?)) AND status='ready' AND expires>?)=?"+actorGuard+assigneeGuard,token,owner,revision,owner,JSON.stringify(tokens),now,tokens.length,...(actor?[actor.id,context.authVersion,actor.role,context.sessionHash,now]:[]),...(assigneeGuard?[input.counter_account_id]:[])),stmt(db,`DELETE FROM nt_records WHERE owner=? AND ${guard}`,owner,owner,token)];
   const rows=BACKUP_STORES.flatMap(kind=>validated[kind].map(row=>({kind,id:row.id,payload:JSON.stringify(row)})));
   for(const group of chunkRows(rows))statements.push(stmt(db,`INSERT INTO nt_records (owner,kind,id,payload) SELECT ?,json_extract(value,'$.kind'),json_extract(value,'$.id'),json_extract(value,'$.payload') FROM json_each(?) WHERE ${guard}`,owner,JSON.stringify(group),owner,token));
   statements.push(stmt(db,`UPDATE nt_uploads SET status='live' WHERE owner=? AND token IN (SELECT value FROM json_each(?)) AND ${guard}`,owner,JSON.stringify(tokens),owner,token));
@@ -132,15 +146,17 @@ export async function handleCloudApi(request,env,ctx={}){
     if(staffMode){const response=await handleStaffRoutes(request,env);if(response)return response;context=await resolveStaffActor(request,env);check(context,'请使用公司账号和密码登录。',401);owner=context.company.space_owner;}
     else check(owner&&owner.length<=200,'访问已失效，请重新打开网址并使用同一个 ChatGPT 账号。',401);
     if(Date.now()-lastCleanup>60000&&ctx.waitUntil){lastCleanup=Date.now();ctx.waitUntil(cleanupUploads(env,owner).catch(()=>console.error('NewTree: cleanup unavailable')));}
-    if(request.method==='GET'&&url.pathname==='/api/state'){const {state,revision}=await load(env.DB,owner),data=publicState(state);if(context){check(!url.searchParams.has('backup')||context.actor.role==='admin','只有管理员可以下载整套备份。',403);if(context.actor.role==='driver'){data.receipts=[];data.files=[];data.plates=[];data.deliveries=data.deliveries.filter(row=>row.task?.assignee_id===context.actor.id);}else if(context.actor.role==='receiving'){data.deliveries=[];data.plates=[];}}return json({...data,cloud_revision:revision,server_time:new Date().toISOString()});}
+    if(request.method==='GET'&&url.pathname==='/api/state'){const {state,revision}=await load(env.DB,owner),data=publicState(state);if(context){check(!url.searchParams.has('backup')||context.actor.role==='admin','只有管理员可以下载整套备份。',403);if(context.actor.role==='driver'){data.receipts=[];data.files=[];data.plates=[];data.deliveries=data.deliveries.filter(row=>row.task?.assignee_id===context.actor.id);}else if(context.actor.role==='receiving'){data.deliveries=[];data.plates=[];}else if(context.actor.role==='counter'){data.receipts=data.receipts.filter(row=>row.counting_task?.assignee_id===context.actor.id);const visible=new Set(data.receipts.map(row=>row.id));data.files=data.files.filter(row=>visible.has(row.owner_id));data.deliveries=[];data.plates=[];}}return json({...data,cloud_revision:revision,server_time:new Date().toISOString()});}
     if(request.method==='GET'&&url.pathname==='/api/version'){const row=await stmt(env.DB,'SELECT revision FROM nt_spaces WHERE owner=?',owner).first();return json({revision:row?.revision||0,server_time:new Date().toISOString()});}
     if(request.method==='GET'&&url.pathname.startsWith('/api/operations/'))return json({operation:await operation(env.DB,owner,uuid(url.pathname.slice('/api/operations/'.length)),null,context?.actor)});
     if(request.method==='POST'&&url.pathname==='/api/uploads'){check(!context||['admin','receiving'].includes(context.actor.role),'当前岗位不能上传收货附件。',403);return await upload(request,env,owner);}
     if(request.method==='POST'&&url.pathname==='/api/mutate')return await mutate(request,env,owner,context);
     if(request.method==='GET'&&url.pathname.startsWith('/api/files/')){
-      check(!context||['admin','receiving'].includes(context.actor.role),'当前岗位不能读取收货附件。',403);
+      check(!context||['admin','receiving','counter'].includes(context.actor.role),'当前岗位不能读取收货附件。',403);
       const id=identifier(decodeURIComponent(url.pathname.slice('/api/files/'.length))),row=await stmt(env.DB,"SELECT payload FROM nt_records WHERE owner=? AND kind='files' AND id=?",owner,id).first();check(row,'附件已删除，请刷新后重试。',404);
-      const file=JSON.parse(row.payload),object=await env.BUCKET.get(file.object_key);check(object&&object.size===file.size_bytes,'附件暂时无法读取，请稍后重试。',503);
+      const file=JSON.parse(row.payload);
+      if(context?.actor.role==='counter'){const receipt=await stmt(env.DB,"SELECT payload FROM nt_records WHERE owner=? AND kind='receipts' AND id=?",owner,file.owner_id).first();check(receipt&&JSON.parse(receipt.payload).counting_task?.assignee_id===context.actor.id,'只能读取分配给自己的点货订单附件。',403);}
+      const object=await env.BUCKET.get(file.object_key);check(object&&object.size===file.size_bytes,'附件暂时无法读取，请稍后重试。',503);
       return new Response(object.body,{headers:{'Content-Type':file.mime_type,'Content-Length':String(file.size_bytes),'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(file.original_name)}`,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Content-SHA256':file.sha256}});
     }
     throw new ApiError(404,'接口不存在。');

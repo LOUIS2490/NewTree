@@ -1,0 +1,17 @@
+import {storeLabel} from './model.mjs';
+import {taskElapsedSeconds} from './delivery-task.mjs';
+import {formatTaskDuration} from './employee-delivery-ui.mjs';
+const countingEscape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const countingStamp=value=>new Intl.DateTimeFormat('zh-CN',{timeZone:'America/Santiago',dateStyle:'short',timeStyle:'medium'}).format(new Date(value));
+function countingTimer(task){return `<span data-task-start="${countingEscape(task.published_at)}" data-task-end="${countingEscape(task.completed_at||'')}">${formatTaskDuration(taskElapsedSeconds(task.published_at,task.completed_at))}</span>`;}
+export function countingOrderControl(record,user,counters=[],drafts=new Map()){
+ if(!user)return '';
+ const task=record.counting_task;
+ if(task)return `<div class="counting-order-status"><strong>${task.status==='completed'?'点货完成':'点货中'}</strong><span>${countingEscape(task.assignee_name)} · ${countingTimer(task)}</span><small>发布 ${countingEscape(countingStamp(task.published_at))}</small>${task.completed_at?`<small>完成 ${countingEscape(countingStamp(task.completed_at))}</small>`:''}</div>`;
+ if(user.role!=='admin')return '<span class="counting-order-status">尚未安排点货</span>';
+ return `<div class="counting-assignment"><select data-counting-assignee="${countingEscape(record.id)}" aria-label="${countingEscape(record.supplier_name)} 点货负责人"><option value="">选择点货员</option>${counters.map(person=>`<option value="${countingEscape(person.id)}" ${drafts.get(record.id)===person.id?'selected':''}>${countingEscape(person.name)} · ${countingEscape(person.username)}</option>`).join('')}</select><button type="button" class="button secondary" data-action="publish-counting" data-id="${countingEscape(record.id)}" ${counters.length?'':'disabled'}>发布点货任务</button>${counters.length?'':'<small>请先在员工管理添加点货员。</small>'}</div>`;
+}
+export function countingPage(records){
+ const rows=[...records].sort((a,b)=>Number(a.counting_task.status==='completed')-Number(b.counting_task.status==='completed')||b.counting_task.published_at.localeCompare(a.counting_task.published_at)),pending=rows.filter(row=>row.counting_task.status==='in_progress').length;
+ return `<section class="counting-page"><div class="orders-page-head"><div><h2>我的点货任务</h2><p>管理员发布时开始计时，点完这一单后按「完成任务」。</p></div><span class="count">${pending} 项待完成</span></div><div class="counting-task-list">${rows.map(record=>{const task=record.counting_task;return `<article class="card counting-task-card" data-counting-task="${countingEscape(task.id)}"><div class="counting-task-head"><h3>${countingEscape(record.supplier_name)} · ${storeLabel(record.store_number)}</h3><span class="task-state ${task.status}">${task.status==='completed'?'已完成':'点货中'}</span></div><p>${record.boxes} 箱 · ${record.pallets} 板</p><p>发布时间：${countingEscape(countingStamp(task.published_at))}</p><p>安排人：${countingEscape(task.published_by_name)}</p><p class="counting-duration">点货用时 ${countingTimer(task)}</p>${task.completed_at?`<p>完成时间：${countingEscape(countingStamp(task.completed_at))}</p>`:''}<div class="task-buttons"><button class="view" data-action="detail" data-id="${countingEscape(record.id)}">查看这单货物</button>${task.status==='in_progress'?`<button class="button primary" type="button" data-action="complete-counting" data-id="${countingEscape(record.id)}">完成任务</button>`:''}</div></article>`;}).join('')||'<div class="card empty">管理员发布任务后，会在这里提醒你。</div>'}</div></section>`;
+}

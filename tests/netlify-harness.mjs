@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
-import { readFile } from 'node:fs/promises';
+import { readFile,readdir } from 'node:fs/promises';
 import { PostgresStore } from '../netlify/postgres.mjs';
 import { NetlifyFileStore } from '../netlify/blob-store.mjs';
 import { handleNetlifyRequest } from '../netlify/handler.mjs';
@@ -15,7 +15,8 @@ export class MemoryBlobStore {
 }
 export async function netlifyEnvironment() {
   const pg = new PGlite();
-  await pg.exec(await readFile(new URL('../netlify/database/migrations/20261208000000_newtree_company.sql', import.meta.url), 'utf8'));
+  const migrations=new URL('../netlify/database/migrations/',import.meta.url);
+  for(const name of (await readdir(migrations)).filter(name=>name.endsWith('.sql')).sort())await pg.exec(await readFile(new URL(name,migrations),'utf8'));
   let queue = Promise.resolve();
   const pool = {
     async connect() {

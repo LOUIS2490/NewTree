@@ -10,7 +10,7 @@ const fixture = await netlifyEnvironment(), { env } = fixture;
 await env.DB.prepare('INSERT INTO nt_spaces (owner) VALUES (?)').bind('newtree-company').run();
 const record = receiptRecord({ supplier_name: '原有云端记录', store_number: 3, boxes: 5, pallets: 0 });
 await env.DB.prepare('INSERT INTO nt_records (owner,kind,id,payload) VALUES (?,?,?,?)').bind('newtree-company', 'receipts', record.id, JSON.stringify(record)).run();
-const files = new Set(['index.html', 'styles.css', 'offline.css', 'employee.css', 'model.mjs', 'delivery-task.mjs', 'employee-ui.mjs', 'employee-delivery-ui.mjs', 'backup.mjs', 'storage.mjs', 'remote-repository.mjs', 'workspace.mjs', 'qr-scanner.mjs', 'vendor/jsQR.js', 'vendor/LICENSE-jsQR.txt']);
+const files = new Set(['index.html', 'styles.css', 'offline.css', 'employee.css', 'model.mjs', 'delivery-task.mjs','counting-task.mjs','counting-ui.mjs', 'employee-ui.mjs', 'employee-delivery-ui.mjs', 'backup.mjs', 'storage.mjs', 'remote-repository.mjs', 'workspace.mjs', 'qr-scanner.mjs', 'vendor/jsQR.js', 'vendor/LICENSE-jsQR.txt']);
 const port = Number(process.env.PORT || 4195);
 const server = http.createServer(async (req, res) => {
   try {
