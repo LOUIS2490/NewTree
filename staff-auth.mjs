@@ -1,7 +1,7 @@
 import {must,textValue,ValidationError} from './model.mjs';
 import {NewTreePasswordKdf} from './vendor/password-kdf.mjs';
 
-export const STAFF_ROLES=['admin','receiving','driver'];
+export const STAFF_ROLES=['admin','receiving','counter','driver'];
 export const STAFF_PASSWORD_MIN_LENGTH=4;
 const STAFF_SESSION_COOKIE='__Host-newtree_session',STAFF_SESSION_AGE=8*60*60*1000;
 const staffEncode=new TextEncoder();
@@ -101,7 +101,7 @@ export async function handleStaffRoutes(request,env){
  if(request.method==='POST'&&path==='/api/staff/update'){
   const data=await staffBody(request),id=textValue(data.id,'员工编号',100,true),name=textValue(data.name,'姓名',80,true);staffRequire(STAFF_ROLES.includes(data.role)&&typeof data.active==='boolean','岗位或账号状态无效。');
   const before=await staffSql(db,'SELECT * FROM nt_staff_users WHERE id=?',id).first();staffRequire(before,'员工账号不存在。',404);
-  const changed=await staffSql(db,"UPDATE nt_staff_users SET name=?,role=?,active=?,auth_version=auth_version+1 WHERE id=? AND auth_version=? AND (role!='admin' OR active!=1 OR (?='admin' AND ?=1) OR EXISTS (SELECT 1 FROM nt_staff_users WHERE id!=? AND role='admin' AND active=1)) AND ((?='driver' AND ?=1) OR NOT EXISTS (SELECT 1 FROM nt_records WHERE owner=? AND kind='deliveries' AND json_extract(payload,'$.task.assignee_id')=? AND json_extract(payload,'$.task.status')='in_progress')) AND "+adminGuard.sql,name,data.role,data.active?1:0,id,before.auth_version,data.role,data.active?1:0,id,data.role,data.active?1:0,context.company.space_owner,id,...adminGuard.args).run();staffRequire(changed.meta.changes,'权限或账号状态已变化、仍有进行中送货任务，或不能停用、降级最后一个管理员。',409);
+  const changed=await staffSql(db,"UPDATE nt_staff_users SET name=?,role=?,active=?,auth_version=auth_version+1 WHERE id=? AND auth_version=? AND (role!='admin' OR active!=1 OR (?='admin' AND ?=1) OR EXISTS (SELECT 1 FROM nt_staff_users WHERE id!=? AND role='admin' AND active=1)) AND ((?='driver' AND ?=1) OR NOT EXISTS (SELECT 1 FROM nt_records WHERE owner=? AND kind='deliveries' AND json_extract(payload,'$.task.assignee_id')=? AND json_extract(payload,'$.task.status')='in_progress')) AND ((?='counter' AND ?=1) OR NOT EXISTS (SELECT 1 FROM nt_records WHERE owner=? AND kind='receipts' AND json_extract(payload,'$.counting_task.assignee_id')=? AND json_extract(payload,'$.counting_task.status')='in_progress')) AND "+adminGuard.sql,name,data.role,data.active?1:0,id,before.auth_version,data.role,data.active?1:0,id,data.role,data.active?1:0,context.company.space_owner,id,data.role,data.active?1:0,context.company.space_owner,id,...adminGuard.args).run();staffRequire(changed.meta.changes,'权限或账号状态已变化、仍有进行中点货或送货任务，或不能停用、降级最后一个管理员。',409);
   return staffJson({user:staffPublic(await staffSql(db,'SELECT * FROM nt_staff_users WHERE id=?',id).first())});
  }
  if(request.method==='POST'&&path==='/api/staff/reset-password'){

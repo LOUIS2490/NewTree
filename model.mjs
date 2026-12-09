@@ -66,6 +66,7 @@ export function receiptRecord(input, existing = null) {
     notes:textValue(input.notes ?? '','备注',4000), files:validateAttachments(input.files ?? existing?.files ?? []),
     created_at:existing?.created_at || new Date().toISOString(), updated_at:new Date().toISOString(), revision:(existing?.revision ?? 0)+1 };
   if(existing&&Object.hasOwn(existing,'created_by')){record.created_by=textValue(existing.created_by,'建立员工编号',100,true);record.created_by_name=textValue(existing.created_by_name,'建立员工姓名',80,true);}
+  if(existing&&Object.hasOwn(existing,'counting_task'))record.counting_task=structuredClone(existing.counting_task);
   return record;
 }
 export function barcodeItem(input, stores, existingItems = []) {
